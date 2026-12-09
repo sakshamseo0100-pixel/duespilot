@@ -16,7 +16,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
 export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
   const router = useRouter();
   const search = useSearchParams();
-  const [email, setEmail] = useState("owner@duespilot.demo");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const urlError = search.get("error");
   const [error, setError] = useState<string | null>(
