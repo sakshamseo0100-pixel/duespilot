@@ -167,6 +167,17 @@ function AddFollowUpModal({ open, onClose, onDone }: { open: boolean; onClose: (
 
   return (
     <Modal open={open} onClose={onClose} title="New Follow-up">
+      {customers.length === 0 ? (
+        <div className="space-y-4 text-sm">
+          <p className="text-ink-soft">
+            You haven&apos;t added any customers yet, so there&apos;s no one to follow up with.
+            Add a customer first, then come back here.
+          </p>
+          <Button href="/dashboard/customers" className="w-full">
+            Go to Customers
+          </Button>
+        </div>
+      ) : (
       <form className="space-y-4" onSubmit={submit}>
         <label className="block text-sm">
           <span className="font-medium text-ink">Customer</span>
@@ -209,6 +220,7 @@ function AddFollowUpModal({ open, onClose, onDone }: { open: boolean; onClose: (
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Follow-up"}
         </Button>
       </form>
+      )}
     </Modal>
   );
 }

@@ -108,6 +108,17 @@ export default function ReconciliationPage() {
           <h2 className="font-semibold text-ink">Record a Payment</h2>
         </CardHeader>
         <CardBody>
+          {customers.length === 0 ? (
+            <div className="space-y-4 text-sm">
+              <p className="text-ink-soft">
+                You haven&apos;t added any customers yet, so there&apos;s no one to record a payment against.
+                Add a customer first, then come back here.
+              </p>
+              <Button href="/dashboard/customers" className="w-full">
+                Go to Customers
+              </Button>
+            </div>
+          ) : (
           <form className="space-y-4" onSubmit={submit}>
             <label className="block text-sm">
               <span className="font-medium text-ink">Customer</span>
@@ -207,6 +218,7 @@ export default function ReconciliationPage() {
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Record & Reconcile"}
             </Button>
           </form>
+          )}
           <p className="mt-4 text-xs text-ink-soft">
             Payments are matched manually against selected invoices. DuesPilot does not automatically
             access or match live bank transactions — see Settings for bank-feed integration status.

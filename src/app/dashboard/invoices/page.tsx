@@ -464,6 +464,7 @@ function AddInvoiceModal({
   const [submitting, setSubmitting] = useState(false);
 
   const effectiveCustomerId = customerId || customers[0]?.id || "";
+  const hasCustomers = customers.length > 0;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -496,6 +497,17 @@ function AddInvoiceModal({
 
   return (
     <Modal open={open} onClose={onClose} title="Add Invoice">
+      {!hasCustomers ? (
+        <div className="space-y-4 text-sm">
+          <p className="text-ink-soft">
+            You haven&apos;t added any customers yet, so there&apos;s no one to raise an invoice against.
+            Add a customer first, then come back here.
+          </p>
+          <Button href="/dashboard/customers" className="w-full">
+            Go to Customers
+          </Button>
+        </div>
+      ) : (
       <form className="space-y-4" onSubmit={submit}>
         <label className="block text-sm">
           <span className="font-medium text-ink">Customer</span>
@@ -561,6 +573,7 @@ function AddInvoiceModal({
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add Invoice"}
         </Button>
       </form>
+      )}
     </Modal>
   );
 }
