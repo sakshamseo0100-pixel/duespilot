@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { usePathname } from "next/navigation";
-import { Menu, X, Bell, Info } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Menu, X, Bell, Info, LogOut } from "lucide-react";
 import { Sidebar } from "./Sidebar";
+import { useSession, initials, ROLE_LABELS } from "./SessionContext";
 
 const TITLES: Record<string, string> = {
   "/dashboard": "Overview",
@@ -19,7 +20,17 @@ const TITLES: Record<string, string> = {
 
 export function Topbar() {
   const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const user = useSession();
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }
+
   const title =
     TITLES[pathname ?? ""] ??
     (pathname?.startsWith("/dashboard/customers/") ? "Customer Profile" : "Dashboard");
@@ -43,8 +54,26 @@ export function Topbar() {
           <button className="flex h-9 w-9 items-center justify-center rounded-full bg-bg text-ink-soft">
             <Bell className="h-4 w-4" />
           </button>
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue text-sm font-semibold text-white">
-            SI
+          <div className="relative">
+            <button
+              onClick={() => setMenuOpen((v) => !v)}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-blue text-sm font-semibold text-white"
+              aria-label="Account menu"
+            >
+              {initials(user.name)}
+            </button>
+            {menuOpen && (
+              <div className="absolute right-0 top-11 w-56 rounded-lg border border-border bg-white p-2 text-sm shadow-lg">
+                <p className="truncate px-2 py-1 font-semibold text-ink">{user.name}</p>
+                <p className="truncate px-2 pb-2 text-xs text-ink-soft">{ROLE_LABELS[user.role]}</p>
+                <button
+                  onClick={logout}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink hover:bg-bg"
+                >
+                  <LogOut className="h-4 w-4" /> Log out
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>

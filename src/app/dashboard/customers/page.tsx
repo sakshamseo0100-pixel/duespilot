@@ -1,40 +1,62 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, Plus, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { formatINR } from "@/lib/utils";
-import { customers, customerSummary } from "@/lib/mock-data";
+import { api, ApiError, type CustomerRow } from "@/lib/api-client";
+import { useSession } from "@/components/dashboard/SessionContext";
+
+const CAN_WRITE_ROLES = ["OWNER", "ADMIN", "FINANCE_MANAGER", "ACCOUNTS_EXECUTIVE"];
 
 export default function CustomersPage() {
+  const session = useSession();
+  const canWrite = CAN_WRITE_ROLES.includes(session.role);
+  const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
 
-  const rows = useMemo(() => {
-    let list = customers.map((c) => ({ ...c, ...customerSummary(c.id) }));
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter((c) => c.company.toLowerCase().includes(q) || c.city.toLowerCase().includes(q));
-    }
-    return list.sort((a, b) => b.outstanding - a.outstanding);
+  function load() {
+    setLoading(true);
+    api
+      .get<CustomerRow[]>(`/api/customers${search ? `?search=${encodeURIComponent(search)}` : ""}`)
+      .then(setCustomers)
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    const t = setTimeout(load, 200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
+
+  const rows = useMemo(() => [...customers].sort((a, b) => b.totalOutstanding - a.totalOutstanding), [customers]);
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
-        <div className="relative max-w-xs">
+      <Card className="flex items-center justify-between gap-3 p-4">
+        <div className="relative max-w-xs flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search customer or city..."
+            placeholder="Search customer or code..."
             className="w-full rounded-lg border border-border py-2 pl-9 pr-3 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </div>
+        {canWrite && (
+          <Button size="sm" onClick={() => setAddOpen(true)}>
+            <Plus className="h-4 w-4" /> Add Customer
+          </Button>
+        )}
       </Card>
 
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-border bg-bg/60 text-left text-xs font-semibold uppercase tracking-wide text-ink-soft">
               <th className="px-4 py-3">Customer</th>
@@ -46,26 +68,126 @@ export default function CustomersPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((c) => (
+            {loading && (
+              <tr><td colSpan={6} className="px-4 py-10 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" /></td></tr>
+            )}
+            {!loading && rows.map((c) => (
               <tr key={c.id} className="border-b border-border last:border-0 hover:bg-bg/40">
                 <td className="px-4 py-3">
                   <Link href={`/dashboard/customers/${c.id}`} className="font-medium text-blue hover:underline">
-                    {c.company}
+                    {c.businessName}
                   </Link>
-                  <p className="text-xs text-ink-soft">{c.contactPerson}</p>
+                  <p className="text-xs text-ink-soft">{c.contactPerson} &middot; {c.code}</p>
                 </td>
-                <td className="px-4 py-3 text-ink-soft">{c.city}</td>
+                <td className="px-4 py-3 text-ink-soft">{c.city ?? "—"}</td>
                 <td className="px-4 py-3 text-ink-soft">Net {c.paymentTermsDays}</td>
                 <td className="px-4 py-3 text-right text-ink">{c.invoiceCount}</td>
                 <td className="px-4 py-3 text-right font-medium text-error">
-                  {c.overdue > 0 ? formatINR(c.overdue) : "—"}
+                  {c.totalOverdue > 0 ? formatINR(c.totalOverdue) : "—"}
                 </td>
-                <td className="px-4 py-3 text-right font-semibold text-ink">{formatINR(c.outstanding)}</td>
+                <td className="px-4 py-3 text-right font-semibold text-ink">{formatINR(c.totalOutstanding)}</td>
               </tr>
             ))}
+            {!loading && rows.length === 0 && (
+              <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-ink-soft">No customers found.</td></tr>
+            )}
           </tbody>
         </table>
       </Card>
+
+      <AddCustomerModal open={addOpen} onClose={() => setAddOpen(false)} onDone={load} />
     </div>
+  );
+}
+
+function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+  const [businessName, setBusinessName] = useState("");
+  const [contactPerson, setContactPerson] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [city, setCity] = useState("");
+  const [paymentTermsDays, setPaymentTermsDays] = useState("30");
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setFieldErrors({});
+    setSubmitting(true);
+    try {
+      await api.post("/api/customers", {
+        businessName, contactPerson, phone,
+        email: email || undefined,
+        gstin: gstin || undefined,
+        city: city || undefined,
+        paymentTermsDays: Number(paymentTermsDays) || 30,
+      });
+      setBusinessName(""); setContactPerson(""); setPhone(""); setEmail(""); setGstin(""); setCity("");
+      onClose();
+      onDone();
+    } catch (err) {
+      if (err instanceof ApiError) { setError(err.message); setFieldErrors(err.fields ?? {}); }
+      else setError("Could not create customer.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Add Customer">
+      <form className="space-y-4" onSubmit={submit}>
+        <label className="block text-sm">
+          <span className="font-medium text-ink">Business name</span>
+          <input required value={businessName} onChange={(e) => setBusinessName(e.target.value)}
+            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+          {fieldErrors.businessName && <p className="mt-1 text-xs text-error">{fieldErrors.businessName}</p>}
+        </label>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="block text-sm">
+            <span className="font-medium text-ink">Contact person</span>
+            <input required value={contactPerson} onChange={(e) => setContactPerson(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium text-ink">Phone</span>
+            <input required value={phone} onChange={(e) => setPhone(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="block text-sm">
+            <span className="font-medium text-ink">Email</span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+            {fieldErrors.email && <p className="mt-1 text-xs text-error">{fieldErrors.email}</p>}
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium text-ink">GSTIN (optional)</span>
+            <input value={gstin} onChange={(e) => setGstin(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+            {fieldErrors.gstin && <p className="mt-1 text-xs text-error">{fieldErrors.gstin}</p>}
+          </label>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="block text-sm">
+            <span className="font-medium text-ink">City</span>
+            <input value={city} onChange={(e) => setCity(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+          </label>
+          <label className="block text-sm">
+            <span className="font-medium text-ink">Payment terms (days)</span>
+            <input type="number" min={0} value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+          </label>
+        </div>
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <Button type="submit" className="w-full" disabled={submitting}>
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add Customer"}
+        </Button>
+      </form>
+    </Modal>
   );
 }

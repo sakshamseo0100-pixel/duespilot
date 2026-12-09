@@ -1,64 +1,106 @@
 "use client";
 
-import { useMemo } from "react";
-import { Download } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Download, Loader2 } from "lucide-react";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { formatINR, formatDate } from "@/lib/utils";
-import { customers, outstandingOf, ageingBuckets, topOverdueCustomers } from "@/lib/mock-data";
-import { useDashboardData } from "@/components/dashboard/DashboardDataContext";
 import { downloadCsv } from "@/lib/csv";
+import { api, type InvoiceRow, type CustomerRow, type FollowUpRow, type DisputeRow } from "@/lib/api-client";
 
 const STATUS_COLORS: Record<string, string> = {
-  Paid: "#16a34a",
-  Overdue: "#dc2626",
-  Unpaid: "#d97706",
-  "Partially Paid": "#2563eb",
-  Disputed: "#0f9d8a",
-  Cancelled: "#94a3b8",
+  PAID: "#16a34a",
+  OVERDUE: "#dc2626",
+  UNPAID: "#d97706",
+  PARTIALLY_PAID: "#2563eb",
+  DISPUTED: "#0f9d8a",
+  CANCELLED: "#94a3b8",
 };
 
 export default function ReportsPage() {
-  const { invoices, followUps, disputes } = useDashboardData();
+  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
+  const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [followUps, setFollowUps] = useState<FollowUpRow[]>([]);
+  const [disputes, setDisputes] = useState<DisputeRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [nowMs] = useState(() => Date.now());
 
-  const statusBreakdown = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const i of invoices) map.set(i.status, (map.get(i.status) ?? 0) + 1);
-    return [...map.entries()].map(([name, value]) => ({ name, value }));
-  }, [invoices]);
+  useEffect(() => {
+    Promise.all([
+      api.get<InvoiceRow[]>("/api/invoices"),
+      api.get<CustomerRow[]>("/api/customers"),
+      api.get<FollowUpRow[]>("/api/followups"),
+      api.get<DisputeRow[]>("/api/disputes"),
+    ]).then(([inv, cust, fu, disp]) => {
+      setInvoices(inv);
+      setCustomers(cust);
+      setFollowUps(fu);
+      setDisputes(disp);
+      setLoading(false);
+    });
+  }, []);
 
-  const ageing = ageingBuckets();
-  const top = topOverdueCustomers(10);
+  if (loading) return <Loader2 className="mx-auto mt-20 h-6 w-6 animate-spin text-ink-soft" />;
+
+  // --- everything below is derived live from the fetched records; nothing
+  // is hardcoded (spec section 9). ---------------------------------------
+
+  const statusBreakdown = Object.entries(
+    invoices.reduce<Record<string, number>>((acc, i) => {
+      acc[i.status] = (acc[i.status] ?? 0) + 1;
+      return acc;
+    }, {})
+  ).map(([name, value]) => ({ name, value }));
+
+  const ageingRaw: Record<string, number> = {
+    "Not Due": 0, "0-15 days": 0, "16-30 days": 0, "31-60 days": 0, "60+ days": 0,
+  };
+  const now = nowMs;
+  for (const inv of invoices) {
+    if (inv.outstanding <= 0 || inv.status === "CANCELLED") continue;
+    const dueTime = new Date(inv.dueDate).getTime();
+    if (dueTime >= now) { ageingRaw["Not Due"] += inv.outstanding; continue; }
+    const overdueDays = Math.round((now - dueTime) / 86400000);
+    if (overdueDays <= 15) ageingRaw["0-15 days"] += inv.outstanding;
+    else if (overdueDays <= 30) ageingRaw["16-30 days"] += inv.outstanding;
+    else if (overdueDays <= 60) ageingRaw["31-60 days"] += inv.outstanding;
+    else ageingRaw["60+ days"] += inv.outstanding;
+  }
+
+  const topOverdue = [...customers]
+    .filter((c) => c.totalOverdue > 0)
+    .sort((a, b) => b.totalOverdue - a.totalOverdue)
+    .slice(0, 10);
 
   const reports = [
     {
       title: "Receivables Ageing Report",
       desc: "Outstanding amount grouped by ageing bucket.",
-      rows: ageing.map((a) => ({ Bucket: a.label, "Outstanding Amount": a.amount })),
+      rows: Object.entries(ageingRaw).map(([Bucket, Amount]) => ({ Bucket, "Outstanding Amount": Amount })),
       filename: "ageing-report.csv",
     },
     {
       title: "Customer Outstanding Report",
       desc: "Outstanding and overdue balance per customer.",
-      rows: customers.map((c) => {
-        const custInvoices = invoices.filter((i) => i.customerId === c.id);
-        const outstanding = custInvoices.reduce((s, i) => s + outstandingOf(i), 0);
-        const overdue = custInvoices.filter((i) => i.status === "Overdue").reduce((s, i) => s + outstandingOf(i), 0);
-        return { Customer: c.company, City: c.city, Outstanding: outstanding, Overdue: overdue };
-      }),
+      rows: customers.map((c) => ({
+        Customer: c.businessName,
+        City: c.city ?? "",
+        Outstanding: c.totalOutstanding,
+        Overdue: c.totalOverdue,
+      })),
       filename: "customer-outstanding-report.csv",
     },
     {
       title: "Overdue Invoice Report",
       desc: "All invoices currently in overdue status.",
       rows: invoices
-        .filter((i) => i.status === "Overdue")
+        .filter((i) => i.status === "OVERDUE")
         .map((i) => ({
           "Invoice #": i.invoiceNumber,
-          Customer: customers.find((c) => c.id === i.customerId)?.company ?? "",
-          "Due Date": i.dueDate,
-          Outstanding: outstandingOf(i),
+          Customer: i.customerName,
+          "Due Date": i.dueDate.slice(0, 10),
+          Outstanding: i.outstanding,
         })),
       filename: "overdue-invoice-report.csv",
     },
@@ -66,11 +108,11 @@ export default function ReportsPage() {
       title: "Payment Tracking Report",
       desc: "Paid and partially paid invoices with amounts.",
       rows: invoices
-        .filter((i) => i.paidAmount > 0)
+        .filter((i) => i.allocated > 0)
         .map((i) => ({
           "Invoice #": i.invoiceNumber,
-          Customer: customers.find((c) => c.id === i.customerId)?.company ?? "",
-          "Paid Amount": i.paidAmount,
+          Customer: i.customerName,
+          "Amount Paid": i.allocated,
           Status: i.status,
         })),
       filename: "payment-tracking-report.csv",
@@ -79,10 +121,10 @@ export default function ReportsPage() {
       title: "Follow-up Activity Report",
       desc: "All logged follow-up activity by customer and channel.",
       rows: followUps.map((f) => ({
-        Customer: customers.find((c) => c.id === f.customerId)?.company ?? "",
+        Customer: f.customerName,
         Channel: f.channel,
         Status: f.status,
-        "Last Contact": f.lastContact,
+        "Last Contact": f.lastContactAt?.slice(0, 10) ?? "",
       })),
       filename: "followup-activity-report.csv",
     },
@@ -90,11 +132,11 @@ export default function ReportsPage() {
       title: "Dispute Report",
       desc: "All logged disputes with category and status.",
       rows: disputes.map((d) => ({
-        "Invoice ID": d.invoiceId,
-        Customer: customers.find((c) => c.id === d.customerId)?.company ?? "",
+        "Invoice #": d.invoiceNumber,
+        Customer: d.customerName,
         Category: d.category,
         Status: d.status,
-        "Raised Date": d.raisedDate,
+        "Raised Date": d.createdAt.slice(0, 10),
       })),
       filename: "dispute-report.csv",
     },
@@ -104,9 +146,7 @@ export default function ReportsPage() {
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader>
-            <h2 className="font-semibold text-ink">Invoice Status Breakdown</h2>
-          </CardHeader>
+          <CardHeader><h2 className="font-semibold text-ink">Invoice Status Breakdown</h2></CardHeader>
           <CardBody>
             <ResponsiveContainer width="100%" height={260}>
               <PieChart>
@@ -123,14 +163,13 @@ export default function ReportsPage() {
         </Card>
 
         <Card>
-          <CardHeader>
-            <h2 className="font-semibold text-ink">Top 10 Overdue Customers</h2>
-          </CardHeader>
+          <CardHeader><h2 className="font-semibold text-ink">Top 10 Overdue Customers</h2></CardHeader>
           <CardBody className="max-h-[300px] space-y-2.5 overflow-y-auto scrollbar-thin">
-            {top.map((c, idx) => (
-              <div key={c.customer.id} className="flex items-center justify-between text-sm">
-                <span className="text-ink">{idx + 1}. {c.customer.company}</span>
-                <span className="font-semibold text-error">{formatINR(c.amount)}</span>
+            {topOverdue.length === 0 && <p className="text-sm text-ink-soft">No overdue customers right now.</p>}
+            {topOverdue.map((c, idx) => (
+              <div key={c.id} className="flex items-center justify-between text-sm">
+                <span className="text-ink">{idx + 1}. {c.businessName}</span>
+                <span className="font-semibold text-error">{formatINR(c.totalOverdue)}</span>
               </div>
             ))}
           </CardBody>
@@ -154,7 +193,7 @@ export default function ReportsPage() {
           </Card>
         ))}
       </div>
-      <p className="text-xs text-ink-soft">Reports generated: {formatDate(new Date())} &middot; based on demo data.</p>
+      <p className="text-xs text-ink-soft">Reports generated: {formatDate(new Date().toISOString())} &middot; computed live from stored records.</p>
     </div>
   );
 }

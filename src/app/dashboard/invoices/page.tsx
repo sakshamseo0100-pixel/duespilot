@@ -1,63 +1,70 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Search, Download, Plus, Eye, CheckCircle2, Wallet } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { Search, Download, Plus, Eye, Wallet, Ban, Upload, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { InvoiceStatusBadge } from "@/components/ui/Badge";
+import { InvoiceStatusBadge, statusLabel, type InvoiceEffectiveStatus } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { formatINR, formatDate } from "@/lib/utils";
-import { customers, outstandingOf, type Invoice, type InvoiceStatus } from "@/lib/mock-data";
-import { useDashboardData } from "@/components/dashboard/DashboardDataContext";
 import { downloadCsv } from "@/lib/csv";
+import { api, ApiError, type InvoiceRow, type CustomerRow } from "@/lib/api-client";
+import { useSession } from "@/components/dashboard/SessionContext";
 
-const STATUSES: (InvoiceStatus | "All")[] = [
-  "All",
-  "Unpaid",
-  "Overdue",
-  "Partially Paid",
-  "Paid",
-  "Disputed",
-  "Cancelled",
+const STATUSES: (InvoiceEffectiveStatus | "ALL")[] = [
+  "ALL", "UNPAID", "OVERDUE", "PARTIALLY_PAID", "PAID", "DISPUTED", "CANCELLED",
 ];
 
-type SortKey = "dueDate" | "amount" | "outstanding";
+type SortKey = "dueDate" | "amount" | "invoiceDate";
+
+const CAN_WRITE_ROLES = ["OWNER", "ADMIN", "FINANCE_MANAGER", "ACCOUNTS_EXECUTIVE"];
 
 export default function InvoicesPage() {
-  const { invoices, markInvoiceStatus, recordPayment, addInvoice } = useDashboardData();
+  const session = useSession();
+  const canWrite = CAN_WRITE_ROLES.includes(session.role);
+
+  const [rows, setRows] = useState<InvoiceRow[]>([]);
+  const [customers, setCustomers] = useState<CustomerRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("All");
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("dueDate");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [viewInvoice, setViewInvoice] = useState<Invoice | null>(null);
-  const [payInvoice, setPayInvoice] = useState<Invoice | null>(null);
+
+  const [viewInvoice, setViewInvoice] = useState<InvoiceRow | null>(null);
+  const [payInvoice, setPayInvoice] = useState<InvoiceRow | null>(null);
+  const [cancelInvoice, setCancelInvoice] = useState<InvoiceRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
-  const rows = useMemo(() => {
-    let list = invoices.map((inv) => ({
-      ...inv,
-      customer: customers.find((c) => c.id === inv.customerId)!,
-      outstanding: outstandingOf(inv),
-    }));
-    if (statusFilter !== "All") list = list.filter((i) => i.status === statusFilter);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (i) =>
-          i.invoiceNumber.toLowerCase().includes(q) ||
-          i.customer.company.toLowerCase().includes(q) ||
-          i.customer.name.toLowerCase().includes(q)
-      );
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set("search", search.trim());
+      if (statusFilter !== "ALL") params.set("status", statusFilter);
+      params.set("sortBy", sortKey);
+      params.set("sortDir", sortDir);
+      const [invData, custData] = await Promise.all([
+        api.get<InvoiceRow[]>(`/api/invoices?${params.toString()}`),
+        api.get<CustomerRow[]>(`/api/customers`),
+      ]);
+      setRows(invData);
+      setCustomers(custData);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not load invoices.");
+    } finally {
+      setLoading(false);
     }
-    list.sort((a, b) => {
-      let diff = 0;
-      if (sortKey === "dueDate") diff = new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-      if (sortKey === "amount") diff = a.amount - b.amount;
-      if (sortKey === "outstanding") diff = a.outstanding - b.outstanding;
-      return sortDir === "asc" ? diff : -diff;
-    });
-    return list;
-  }, [invoices, statusFilter, search, sortKey, sortDir]);
+  }, [search, statusFilter, sortKey, sortDir]);
+
+  useEffect(() => {
+    const t = setTimeout(load, 200); // debounce search typing
+    return () => clearTimeout(t);
+  }, [load]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -72,13 +79,13 @@ export default function InvoicesPage() {
       "duespilot-invoices.csv",
       rows.map((r) => ({
         "Invoice Number": r.invoiceNumber,
-        Customer: r.customer.company,
-        "Invoice Date": r.invoiceDate,
-        "Due Date": r.dueDate,
+        Customer: r.customerName,
+        "Invoice Date": r.invoiceDate.slice(0, 10),
+        "Due Date": r.dueDate.slice(0, 10),
         Amount: r.amount,
-        "Paid Amount": r.paidAmount,
+        "Amount Paid": r.allocated,
         Outstanding: r.outstanding,
-        Status: r.status,
+        Status: statusLabel[r.status],
       }))
     );
   }
@@ -103,23 +110,34 @@ export default function InvoicesPage() {
           >
             {STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {s === "ALL" ? "All statuses" : statusLabel[s]}
               </option>
             ))}
           </select>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={exportCsv}>
             <Download className="h-4 w-4" /> Export CSV
           </Button>
-          <Button size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4" /> Add Invoice
-          </Button>
+          {canWrite && (
+            <>
+              <Button variant="outline" size="sm" href="/dashboard/invoices/import">
+                <Upload className="h-4 w-4" /> Import
+              </Button>
+              <Button size="sm" onClick={() => setAddOpen(true)}>
+                <Plus className="h-4 w-4" /> Add Invoice
+              </Button>
+            </>
+          )}
         </div>
       </Card>
 
+      {error && (
+        <Card className="border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</Card>
+      )}
+
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[840px] text-sm">
+        <table className="w-full min-w-[900px] text-sm">
           <thead>
             <tr className="border-b border-border bg-bg/60 text-left text-xs font-semibold uppercase tracking-wide text-ink-soft">
               <th className="px-4 py-3">Invoice #</th>
@@ -130,56 +148,66 @@ export default function InvoicesPage() {
               <th className="cursor-pointer px-4 py-3 text-right" onClick={() => toggleSort("amount")}>
                 Amount {sortKey === "amount" && (sortDir === "asc" ? "↑" : "↓")}
               </th>
-              <th className="cursor-pointer px-4 py-3 text-right" onClick={() => toggleSort("outstanding")}>
-                Outstanding {sortKey === "outstanding" && (sortDir === "asc" ? "↑" : "↓")}
-              </th>
+              <th className="px-4 py-3 text-right">Outstanding</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="border-b border-border last:border-0 hover:bg-bg/40">
-                <td className="px-4 py-3 font-medium text-ink">{r.invoiceNumber}</td>
-                <td className="max-w-[160px] truncate px-4 py-3 text-ink-soft">{r.customer.company}</td>
-                <td className="px-4 py-3 text-ink-soft">{formatDate(r.dueDate)}</td>
-                <td className="px-4 py-3 text-right text-ink">{formatINR(r.amount)}</td>
-                <td className="px-4 py-3 text-right font-semibold text-ink">{formatINR(r.outstanding)}</td>
-                <td className="px-4 py-3">
-                  <InvoiceStatusBadge status={r.status} />
+            {loading && (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-ink-soft">
+                  <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                 </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center justify-end gap-1">
-                    <button
-                      title="View details"
-                      onClick={() => setViewInvoice(r)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-ink-soft hover:bg-bg"
-                    >
-                      <Eye className="h-4 w-4" />
-                    </button>
-                    {r.outstanding > 0 && (
-                      <>
+              </tr>
+            )}
+            {!loading &&
+              rows.map((r) => (
+                <tr key={r.id} className="border-b border-border last:border-0 hover:bg-bg/40">
+                  <td className="px-4 py-3 font-medium text-ink">{r.invoiceNumber}</td>
+                  <td className="max-w-[160px] truncate px-4 py-3 text-ink-soft">
+                    <Link href={`/dashboard/customers/${r.customerId}`} className="hover:text-blue hover:underline">
+                      {r.customerName}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3 text-ink-soft">{formatDate(r.dueDate)}</td>
+                  <td className="px-4 py-3 text-right text-ink">{formatINR(r.amount)}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-ink">{formatINR(r.outstanding)}</td>
+                  <td className="px-4 py-3">
+                    <InvoiceStatusBadge status={r.status} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        title="View details"
+                        onClick={() => setViewInvoice(r)}
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-ink-soft hover:bg-bg"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      {canWrite && r.outstanding > 0 && r.status !== "CANCELLED" && (
                         <button
-                          title="Mark as paid"
-                          onClick={() => markInvoiceStatus(r.id, "Paid")}
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-success hover:bg-green-50"
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                        </button>
-                        <button
-                          title="Record partial payment"
+                          title="Record payment"
                           onClick={() => setPayInvoice(r)}
                           className="flex h-7 w-7 items-center justify-center rounded-md text-blue hover:bg-blue-light"
                         >
                           <Wallet className="h-4 w-4" />
                         </button>
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {rows.length === 0 && (
+                      )}
+                      {canWrite && r.allocated === 0 && r.status !== "CANCELLED" && (
+                        <button
+                          title="Cancel invoice"
+                          onClick={() => setCancelInvoice(r)}
+                          className="flex h-7 w-7 items-center justify-center rounded-md text-error hover:bg-red-50"
+                        >
+                          <Ban className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            {!loading && rows.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-sm text-ink-soft">
                   No invoices match your filters.
@@ -191,35 +219,53 @@ export default function InvoicesPage() {
       </Card>
 
       <ViewInvoiceModal invoice={viewInvoice} onClose={() => setViewInvoice(null)} />
-      <RecordPaymentModal
-        invoice={payInvoice}
-        onClose={() => setPayInvoice(null)}
-        onSubmit={(amount, method, ref) => {
-          if (payInvoice) recordPayment(payInvoice.id, amount, method, ref);
-          setPayInvoice(null);
-        }}
-      />
-      <AddInvoiceModal open={addOpen} onClose={() => setAddOpen(false)} onAdd={addInvoice} />
+      <RecordPaymentModal invoice={payInvoice} onClose={() => setPayInvoice(null)} onDone={load} />
+      <CancelInvoiceModal invoice={cancelInvoice} onClose={() => setCancelInvoice(null)} onDone={load} />
+      <AddInvoiceModal open={addOpen} customers={customers} onClose={() => setAddOpen(false)} onDone={load} />
     </div>
   );
 }
 
-function ViewInvoiceModal({ invoice, onClose }: { invoice: Invoice | null; onClose: () => void }) {
+function ViewInvoiceModal({ invoice, onClose }: { invoice: InvoiceRow | null; onClose: () => void }) {
+  const [detail, setDetail] = useState<(InvoiceRow & { paymentHistory: { allocationId: string; amount: number; paymentDate: string; method: string; referenceNumber: string | null }[] }) | null>(null);
+
+  useEffect(() => {
+    if (!invoice) return;
+    api
+      .get<typeof detail>(`/api/invoices/${invoice.id}`)
+      .then(setDetail)
+      .catch(() => setDetail(null));
+  }, [invoice]);
+
   if (!invoice) return null;
-  const customer = customers.find((c) => c.id === invoice.customerId);
-  const outstanding = outstandingOf(invoice);
   return (
     <Modal open={!!invoice} onClose={onClose} title={invoice.invoiceNumber}>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-        <Dt label="Customer" value={customer?.company ?? ""} />
-        <Dt label="Status" value={invoice.status} />
+        <Dt label="Customer" value={invoice.customerName} />
+        <Dt label="Status" value={statusLabel[invoice.status]} />
         <Dt label="Invoice Date" value={formatDate(invoice.invoiceDate)} />
         <Dt label="Due Date" value={formatDate(invoice.dueDate)} />
         <Dt label="Amount" value={formatINR(invoice.amount)} />
-        <Dt label="Paid" value={formatINR(invoice.paidAmount)} />
-        <Dt label="Outstanding" value={formatINR(outstanding)} />
-        <Dt label="Contact" value={customer?.contactPerson ?? ""} />
+        <Dt label="Paid" value={formatINR(invoice.allocated)} />
+        <Dt label="Outstanding" value={formatINR(invoice.outstanding)} />
+        {invoice.notes && <Dt label="Notes" value={invoice.notes} />}
       </dl>
+      {detail && detail.paymentHistory.length > 0 && (
+        <div className="mt-4 border-t border-border pt-4">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">Payment history</p>
+          <ul className="space-y-2 text-sm">
+            {detail.paymentHistory.map((p) => (
+              <li key={p.allocationId} className="flex items-center justify-between rounded-md bg-bg px-3 py-2">
+                <span className="text-ink-soft">
+                  {formatDate(p.paymentDate)} · {p.method}
+                  {p.referenceNumber ? ` · ${p.referenceNumber}` : ""}
+                </span>
+                <span className="font-semibold text-ink">{formatINR(p.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Modal>
   );
 }
@@ -236,41 +282,76 @@ function Dt({ label, value }: { label: string; value: string }) {
 function RecordPaymentModal({
   invoice,
   onClose,
-  onSubmit,
+  onDone,
 }: {
-  invoice: Invoice | null;
+  invoice: InvoiceRow | null;
   onClose: () => void;
-  onSubmit: (amount: number, method: "NEFT" | "RTGS" | "UPI" | "Cheque" | "Cash", ref: string) => void;
+  onDone: () => void;
 }) {
   const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState<"NEFT" | "RTGS" | "UPI" | "Cheque" | "Cash">("UPI");
+  const [method, setMethod] = useState("UPI");
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().slice(0, 10));
   const [ref, setRef] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!invoice) return null;
-  const outstanding = outstandingOf(invoice);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!invoice) return;
+    setError(null);
+    const amt = Number(amount);
+    if (!amt || amt <= 0) {
+      setError("Enter a valid amount.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.post("/api/payments", {
+        customerId: invoice.customerId,
+        amount: amt,
+        paymentDate,
+        method,
+        referenceNumber: ref || undefined,
+        allocations: [{ invoiceId: invoice.id, amount: Math.min(amt, invoice.outstanding) }],
+      });
+      setAmount("");
+      setRef("");
+      onClose();
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not record payment.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <Modal open={!!invoice} onClose={onClose} title={`Record Payment — ${invoice.invoiceNumber}`}>
-      <p className="text-sm text-ink-soft">Outstanding balance: <strong className="text-ink">{formatINR(outstanding)}</strong></p>
-      <form
-        className="mt-4 space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const amt = Math.min(Number(amount), outstanding);
-          if (amt > 0) onSubmit(amt, method, ref);
-          setAmount("");
-          setRef("");
-        }}
-      >
+      <p className="text-sm text-ink-soft">
+        Outstanding balance: <strong className="text-ink">{formatINR(invoice.outstanding)}</strong>
+      </p>
+      <form className="mt-4 space-y-4" onSubmit={submit}>
         <label className="block text-sm">
           <span className="font-medium text-ink">Amount received</span>
           <input
             type="number"
             required
             min={1}
-            max={outstanding}
+            step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
+            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+          />
+        </label>
+        <label className="block text-sm">
+          <span className="font-medium text-ink">Payment date</span>
+          <input
+            type="date"
+            required
+            value={paymentDate}
+            onChange={(e) => setPaymentDate(e.target.value)}
             className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
@@ -278,18 +359,16 @@ function RecordPaymentModal({
           <span className="font-medium text-ink">Payment method</span>
           <select
             value={method}
-            onChange={(e) => setMethod(e.target.value as typeof method)}
+            onChange={(e) => setMethod(e.target.value)}
             className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           >
-            {["UPI", "NEFT", "RTGS", "Cheque", "Cash"].map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
+            {["NEFT", "RTGS", "IMPS", "UPI", "CHEQUE", "OTHER"].map((m) => (
+              <option key={m} value={m}>{m}</option>
             ))}
           </select>
         </label>
         <label className="block text-sm">
-          <span className="font-medium text-ink">Reference number (optional)</span>
+          <span className="font-medium text-ink">UTR / reference number</span>
           <input
             value={ref}
             onChange={(e) => setRef(e.target.value)}
@@ -297,8 +376,67 @@ function RecordPaymentModal({
             className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
-        <Button type="submit" className="w-full">
-          Record Payment
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <Button type="submit" className="w-full" disabled={submitting}>
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Record Payment"}
+        </Button>
+      </form>
+    </Modal>
+  );
+}
+
+function CancelInvoiceModal({
+  invoice,
+  onClose,
+  onDone,
+}: {
+  invoice: InvoiceRow | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!invoice) return null;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!invoice) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.patch(`/api/invoices/${invoice.id}`, { action: "cancel", cancelReason: reason });
+      setReason("");
+      onClose();
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not cancel invoice.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Modal open={!!invoice} onClose={onClose} title={`Cancel Invoice — ${invoice.invoiceNumber}`}>
+      <p className="text-sm text-ink-soft">
+        This marks the invoice as cancelled. It cannot be undone from here, and only invoices with no
+        payments allocated can be cancelled.
+      </p>
+      <form className="mt-4 space-y-4" onSubmit={submit}>
+        <label className="block text-sm">
+          <span className="font-medium text-ink">Reason for cancellation</span>
+          <textarea
+            required
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+          />
+        </label>
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <Button type="submit" variant="outline" className="w-full border-red-200 text-error hover:bg-red-50" disabled={submitting}>
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Confirm Cancellation"}
         </Button>
       </form>
     </Modal>
@@ -307,68 +445,87 @@ function RecordPaymentModal({
 
 function AddInvoiceModal({
   open,
+  customers,
   onClose,
-  onAdd,
+  onDone,
 }: {
   open: boolean;
+  customers: CustomerRow[];
   onClose: () => void;
-  onAdd: (invoice: Invoice) => void;
+  onDone: () => void;
 }) {
-  const [customerId, setCustomerId] = useState(customers[0]?.id ?? "");
+  const [customerId, setCustomerId] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [amount, setAmount] = useState("");
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  const effectiveCustomerId = customerId || customers[0]?.id || "";
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setFieldErrors({});
+    setSubmitting(true);
+    try {
+      await api.post("/api/invoices", {
+        customerId: effectiveCustomerId,
+        invoiceNumber,
+        amount: Number(amount),
+        invoiceDate,
+        dueDate,
+      });
+      setInvoiceNumber("");
+      setAmount("");
+      onClose();
+      onDone();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+        setFieldErrors(err.fields ?? {});
+      } else {
+        setError("Could not create invoice.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <Modal open={open} onClose={onClose} title="Add Invoice">
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onAdd({
-            id: `INV-${Date.now()}`,
-            invoiceNumber: invoiceNumber || `DP/25-26/${Math.floor(Math.random() * 9000) + 1000}`,
-            customerId,
-            invoiceDate,
-            dueDate,
-            amount: Number(amount) || 0,
-            paidAmount: 0,
-            status: "Unpaid",
-          });
-          onClose();
-          setInvoiceNumber("");
-          setAmount("");
-        }}
-      >
+      <form className="space-y-4" onSubmit={submit}>
         <label className="block text-sm">
           <span className="font-medium text-ink">Customer</span>
           <select
-            value={customerId}
+            value={effectiveCustomerId}
             onChange={(e) => setCustomerId(e.target.value)}
             className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           >
             {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.company}
-              </option>
+              <option key={c.id} value={c.id}>{c.businessName}</option>
             ))}
           </select>
+          {fieldErrors.customerId && <p className="mt-1 text-xs text-error">{fieldErrors.customerId}</p>}
         </label>
         <label className="block text-sm">
-          <span className="font-medium text-ink">Invoice number (optional)</span>
+          <span className="font-medium text-ink">Invoice number</span>
           <input
+            required
             value={invoiceNumber}
             onChange={(e) => setInvoiceNumber(e.target.value)}
-            placeholder="Auto-generated if left blank"
             className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
+          {fieldErrors.invoiceNumber && <p className="mt-1 text-xs text-error">{fieldErrors.invoiceNumber}</p>}
         </label>
         <div className="grid grid-cols-2 gap-4">
           <label className="block text-sm">
             <span className="font-medium text-ink">Invoice date</span>
             <input
               type="date"
+              required
               value={invoiceDate}
               onChange={(e) => setInvoiceDate(e.target.value)}
               className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
@@ -378,10 +535,12 @@ function AddInvoiceModal({
             <span className="font-medium text-ink">Due date</span>
             <input
               type="date"
+              required
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
               className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
+            {fieldErrors.dueDate && <p className="mt-1 text-xs text-error">{fieldErrors.dueDate}</p>}
           </label>
         </div>
         <label className="block text-sm">
@@ -390,13 +549,16 @@ function AddInvoiceModal({
             type="number"
             required
             min={1}
+            step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
+          {fieldErrors.amount && <p className="mt-1 text-xs text-error">{fieldErrors.amount}</p>}
         </label>
-        <Button type="submit" className="w-full">
-          Add Invoice
+        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <Button type="submit" className="w-full" disabled={submitting}>
+          {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add Invoice"}
         </Button>
       </form>
     </Modal>

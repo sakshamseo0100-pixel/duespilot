@@ -1,39 +1,46 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  Legend,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend,
 } from "recharts";
-import { Wallet, AlertTriangle, CalendarClock, TrendingUp } from "lucide-react";
+import { Wallet, AlertTriangle, CalendarClock, TrendingUp, Loader2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatINR, formatDate } from "@/lib/utils";
-import {
-  ageingBuckets,
-  topOverdueCustomers,
-  totals,
-  monthlyCollectionTrend,
-  recentActivity,
-  customers,
-} from "@/lib/mock-data";
-import { useDashboardData } from "@/components/dashboard/DashboardDataContext";
+import { api, type FollowUpRow } from "@/lib/api-client";
+
+type Summary = {
+  totals: { totalOutstanding: number; overdueAmount: number; dueThisWeek: number; paidLast30Days: number };
+  ageingBuckets: { label: string; amount: number }[];
+  topOverdueCustomers: { customerId: string; name: string; amount: number }[];
+  monthlyTrend: { month: string; invoiced: number; collected: number }[];
+};
+
+type ActivityItem = { id: string; action: string; entityType: string; detail: string | null; createdAt: string };
 
 export default function OverviewPage() {
-  const { followUps } = useDashboardData();
-  const t = totals();
-  const ageing = ageingBuckets();
-  const top = topOverdueCustomers(6);
-  const trend = monthlyCollectionTrend();
-  const activity = recentActivity();
-  const openTasks = followUps.filter((f) => f.status === "Scheduled" || f.status === "No Response").slice(0, 6);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [openTasks, setOpenTasks] = useState<FollowUpRow[]>([]);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      api.get<Summary>("/api/reports/summary"),
+      api.get<FollowUpRow[]>("/api/followups"),
+      api.get<{ users: unknown[]; recentActivity: ActivityItem[] }>("/api/team"),
+    ]).then(([sum, followUps, team]) => {
+      setSummary(sum);
+      setOpenTasks(followUps.filter((f) => ["PENDING", "SCHEDULED", "ESCALATED"].includes(f.status)).slice(0, 6));
+      setActivity(team.recentActivity.slice(0, 8));
+      setLoading(false);
+    });
+  }, []);
+
+  if (loading || !summary) return <Loader2 className="mx-auto mt-20 h-6 w-6 animate-spin text-ink-soft" />;
+
+  const t = summary.totals;
 
   return (
     <div className="space-y-6">
@@ -41,18 +48,18 @@ export default function OverviewPage() {
         <StatCard icon={Wallet} label="Total Receivables" value={formatINR(t.totalOutstanding)} tone="navy" />
         <StatCard icon={AlertTriangle} label="Total Overdue" value={formatINR(t.overdueAmount)} tone="error" />
         <StatCard icon={CalendarClock} label="Due This Week" value={formatINR(t.dueThisWeek)} tone="warning" />
-        <StatCard icon={TrendingUp} label="Payments Recorded (30d)" value={formatINR(t.paidThisMonth)} tone="success" />
+        <StatCard icon={TrendingUp} label="Payments Recorded (30d)" value={formatINR(t.paidLast30Days)} tone="success" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <CardHeader className="flex items-center justify-between">
             <h2 className="font-semibold text-ink">Invoice Ageing</h2>
-            <Badge tone="neutral">Demo data</Badge>
+            <Badge tone="neutral">Live data</Badge>
           </CardHeader>
           <CardBody>
             <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={ageing}>
+              <BarChart data={summary.ageingBuckets}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e3e8f0" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#52627a" />
                 <YAxis tickFormatter={(v) => formatINR(v, { compact: true })} tick={{ fontSize: 11 }} stroke="#52627a" width={60} />
@@ -64,16 +71,12 @@ export default function OverviewPage() {
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader>
-            <h2 className="font-semibold text-ink">Top Overdue Customers</h2>
-          </CardHeader>
+          <CardHeader><h2 className="font-semibold text-ink">Top Overdue Customers</h2></CardHeader>
           <CardBody className="space-y-3">
-            {top.map((c) => (
-              <div key={c.customer.id} className="flex items-center justify-between">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-ink">{c.customer.company}</p>
-                  <p className="text-xs text-ink-soft">{c.customer.city}</p>
-                </div>
+            {summary.topOverdueCustomers.length === 0 && <p className="text-sm text-ink-soft">No overdue customers right now.</p>}
+            {summary.topOverdueCustomers.map((c) => (
+              <div key={c.customerId} className="flex items-center justify-between">
+                <p className="truncate text-sm font-medium text-ink">{c.name}</p>
                 <span className="shrink-0 text-sm font-semibold text-error">{formatINR(c.amount, { compact: true })}</span>
               </div>
             ))}
@@ -83,12 +86,10 @@ export default function OverviewPage() {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
-          <CardHeader>
-            <h2 className="font-semibold text-ink">Invoiced vs Collected (last 6 months)</h2>
-          </CardHeader>
+          <CardHeader><h2 className="font-semibold text-ink">Invoiced vs Collected (last 6 months)</h2></CardHeader>
           <CardBody>
             <ResponsiveContainer width="100%" height={260}>
-              <LineChart data={trend}>
+              <LineChart data={summary.monthlyTrend}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e3e8f0" vertical={false} />
                 <XAxis dataKey="month" tick={{ fontSize: 11 }} stroke="#52627a" />
                 <YAxis tickFormatter={(v) => formatINR(v, { compact: true })} tick={{ fontSize: 11 }} stroke="#52627a" width={60} />
@@ -102,38 +103,32 @@ export default function OverviewPage() {
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader>
-            <h2 className="font-semibold text-ink">Follow-up Task List</h2>
-          </CardHeader>
+          <CardHeader><h2 className="font-semibold text-ink">Follow-up Task List</h2></CardHeader>
           <CardBody className="space-y-3">
             {openTasks.length === 0 && <p className="text-sm text-ink-soft">No pending follow-up tasks.</p>}
-            {openTasks.map((f) => {
-              const c = customers.find((c) => c.id === f.customerId);
-              return (
-                <div key={f.id} className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-ink">{c?.company}</p>
-                    <p className="text-xs text-ink-soft">{f.nextAction}</p>
-                  </div>
-                  <Badge tone={f.priority === "High" ? "error" : f.priority === "Medium" ? "warning" : "neutral"}>
-                    {f.priority}
-                  </Badge>
+            {openTasks.map((f) => (
+              <div key={f.id} className="flex items-start justify-between gap-3 rounded-lg border border-border p-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-ink">{f.customerName}</p>
+                  <p className="text-xs text-ink-soft">{f.nextAction ?? "—"}</p>
                 </div>
-              );
-            })}
+                <Badge tone={f.priority === "High" ? "error" : f.priority === "Medium" ? "warning" : "neutral"}>
+                  {f.priority}
+                </Badge>
+              </div>
+            ))}
           </CardBody>
         </Card>
       </div>
 
       <Card>
-        <CardHeader>
-          <h2 className="font-semibold text-ink">Recent Activity</h2>
-        </CardHeader>
+        <CardHeader><h2 className="font-semibold text-ink">Recent Activity</h2></CardHeader>
         <CardBody className="space-y-3">
+          {activity.length === 0 && <p className="text-sm text-ink-soft">No activity recorded yet.</p>}
           {activity.map((a) => (
             <div key={a.id} className="flex items-center justify-between gap-4 border-b border-border pb-3 last:border-0 last:pb-0">
-              <p className="text-sm text-ink">{a.text}</p>
-              <span className="shrink-0 text-xs text-ink-soft">{formatDate(a.time)}</span>
+              <p className="text-sm text-ink">{a.detail ?? a.action.replace(/\./g, " ")}</p>
+              <span className="shrink-0 text-xs text-ink-soft">{formatDate(a.createdAt)}</span>
             </div>
           ))}
         </CardBody>
@@ -143,10 +138,7 @@ export default function OverviewPage() {
 }
 
 function StatCard({
-  icon: Icon,
-  label,
-  value,
-  tone,
+  icon: Icon, label, value, tone,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;

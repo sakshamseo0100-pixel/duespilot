@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = {
   title: "Login",
@@ -19,32 +19,17 @@ export default function LoginPage() {
         <h1 className="mt-6 text-center text-xl font-bold text-navy">Log in to your account</h1>
         <p className="mt-1 text-center text-sm text-ink-soft">Access your receivables dashboard</p>
 
-        <form className="mt-6 space-y-4">
-          <label className="block text-sm">
-            <span className="font-medium text-ink">Business email</span>
-            <input
-              type="email"
-              placeholder="you@company.in"
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium text-ink">Password</span>
-            <input
-              type="password"
-              placeholder="••••••••"
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
-            />
-          </label>
-          <Button href="/dashboard" className="w-full">
-            Log In <ArrowRight className="h-4 w-4" />
-          </Button>
-        </form>
+        <Suspense fallback={null}>
+          <LoginForm />
+        </Suspense>
 
-        <p className="mt-5 text-center text-xs text-ink-soft">
-          This is a demo login screen. Submitting goes straight to the interactive demo dashboard —
-          real authentication requires Supabase (or another provider) credentials to be configured.
-        </p>
+        <div className="mt-5 rounded-lg bg-bg px-3 py-2.5 text-xs text-ink-soft">
+          <p className="font-semibold text-ink">Demo credentials</p>
+          <p className="mt-1">
+            owner@duespilot.demo / finance@duespilot.demo / accounts@duespilot.demo / viewer@duespilot.demo
+          </p>
+          <p>password: DuesPilot@123</p>
+        </div>
         <p className="mt-4 text-center text-sm text-ink-soft">
           New to DuesPilot?{" "}
           <Link href="/contact" className="font-semibold text-blue hover:underline">

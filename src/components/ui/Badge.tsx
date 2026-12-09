@@ -1,5 +1,4 @@
 import { cn } from "@/lib/utils";
-import type { InvoiceStatus } from "@/lib/mock-data";
 
 const toneMap: Record<string, string> = {
   neutral: "bg-bg text-ink-soft border-border",
@@ -32,15 +31,32 @@ export function Badge({
   );
 }
 
-const statusTone: Record<InvoiceStatus, keyof typeof toneMap> = {
-  Paid: "success",
-  Overdue: "error",
-  Unpaid: "warning",
-  "Partially Paid": "blue",
-  Disputed: "teal",
-  Cancelled: "neutral",
+export type InvoiceEffectiveStatus =
+  | "UNPAID"
+  | "PARTIALLY_PAID"
+  | "PAID"
+  | "OVERDUE"
+  | "DISPUTED"
+  | "CANCELLED";
+
+const statusTone: Record<InvoiceEffectiveStatus, keyof typeof toneMap> = {
+  PAID: "success",
+  OVERDUE: "error",
+  UNPAID: "warning",
+  PARTIALLY_PAID: "blue",
+  DISPUTED: "teal",
+  CANCELLED: "neutral",
 };
 
-export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {
-  return <Badge tone={statusTone[status]}>{status}</Badge>;
+export const statusLabel: Record<InvoiceEffectiveStatus, string> = {
+  PAID: "Paid",
+  OVERDUE: "Overdue",
+  UNPAID: "Unpaid",
+  PARTIALLY_PAID: "Partially Paid",
+  DISPUTED: "Disputed",
+  CANCELLED: "Cancelled",
+};
+
+export function InvoiceStatusBadge({ status }: { status: InvoiceEffectiveStatus }) {
+  return <Badge tone={statusTone[status]}>{statusLabel[status]}</Badge>;
 }

@@ -1,0 +1,128 @@
+// Thin fetch wrapper used by dashboard client components. Centralizes
+// error handling (surfacing field-level validation errors from
+// src/lib/api-helpers.ts's ValidationError) so every page doesn't repeat it.
+
+export class ApiError extends Error {
+  fields?: Record<string, string>;
+  status: number;
+  constructor(message: string, status: number, fields?: Record<string, string>) {
+    super(message);
+    this.status = status;
+    this.fields = fields;
+  }
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.fields);
+  }
+  return res.json();
+}
+
+export const api = {
+  get: <T>(url: string) => request<T>(url),
+  post: <T>(url: string, body?: unknown) =>
+    request<T>(url, { method: "POST", body: body !== undefined ? JSON.stringify(body) : undefined }),
+  patch: <T>(url: string, body?: unknown) =>
+    request<T>(url, { method: "PATCH", body: body !== undefined ? JSON.stringify(body) : undefined }),
+};
+
+// --- shared types mirroring API responses -----------------------------
+
+export type EffectiveStatus = "UNPAID" | "PARTIALLY_PAID" | "PAID" | "OVERDUE" | "DISPUTED" | "CANCELLED";
+
+export type InvoiceRow = {
+  id: string;
+  invoiceNumber: string;
+  customerId: string;
+  customerName: string;
+  invoiceDate: string;
+  dueDate: string;
+  amount: number;
+  allocated: number;
+  outstanding: number;
+  status: EffectiveStatus;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CustomerRow = {
+  id: string;
+  code: string;
+  businessName: string;
+  contactPerson: string;
+  phone: string;
+  email: string | null;
+  gstin: string | null;
+  city: string | null;
+  industry: string | null;
+  paymentTermsDays: number;
+  notes: string | null;
+  totalInvoiced: number;
+  totalOutstanding: number;
+  totalOverdue: number;
+  invoiceCount: number;
+};
+
+export type PaymentRow = {
+  id: string;
+  customerId: string;
+  customerName: string;
+  amount: number;
+  paymentDate: string;
+  method: "NEFT" | "RTGS" | "IMPS" | "UPI" | "CHEQUE" | "OTHER";
+  referenceNumber: string | null;
+  notes: string | null;
+  allocated: number;
+  unallocated: number;
+};
+
+export type FollowUpRow = {
+  id: string;
+  customerId: string;
+  customerName: string;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  status: string;
+  channel: string;
+  priority: string;
+  promiseToPayDate: string | null;
+  nextAction: string | null;
+  notes: string | null;
+  assignedToId: string | null;
+  assignedToName: string | null;
+  lastContactAt: string | null;
+  createdAt: string;
+};
+
+export type DisputeRow = {
+  id: string;
+  customerId: string;
+  customerName: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceAmount: number;
+  category: string;
+  description: string;
+  status: string;
+  assignedToId: string | null;
+  assignedToName: string | null;
+  nextActionDate: string | null;
+  resolutionNotes: string | null;
+  createdAt: string;
+};
+
+export type TeamUserRow = {
+  id: string;
+  name: string;
+  email: string;
+  role: "OWNER" | "ADMIN" | "FINANCE_MANAGER" | "ACCOUNTS_EXECUTIVE" | "READ_ONLY";
+  active: boolean;
+  createdAt: string;
+};

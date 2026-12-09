@@ -1,61 +1,76 @@
-# DuesPilot — Deployment & Configuration Notes
+# DuesPilot — Deployment & Configuration Notes (Phase 2)
 
-## What's built vs. what's a placeholder
+See `docs/PHASE2_REPORT.md` for the full audit + what-was-built report. This file is the
+operational reference: what env vars are required, and how to get to a working production
+deployment.
 
-**Built and working:**
-- Full public marketing website (11 pages + 4 solution pages + 3 sample resource articles),
-  responsive, with SEO metadata, sitemap and robots.txt.
-- Interactive demo dashboard at `/dashboard` with realistic, clearly-labelled mock data: invoice
-  management (search/filter/sort/add/mark-paid/record-payment/CSV export), customers, payment
-  follow-ups, reconciliation, disputes, reports (6 exportable CSV reports + charts), team/roles,
-  and settings.
-- Demo request form at `/contact` with client + server-side validation.
-- Draft legal pages (Privacy Policy, Terms of Service, Data Retention) — **not reviewed by
-  counsel**.
+## What's real now (Phase 2)
 
-**Explicitly NOT built (by design — these need real credentials/decisions to implement safely):**
-- Authentication. `/login` is a static demo screen that links straight into `/dashboard`; there is
-  no real session, password hashing, or user database.
-- A real database. All dashboard data is generated client-side from `src/lib/mock-data.ts` and
-  reset on every page load. See `docs/DATABASE_SCHEMA.md` for the proposed schema.
-- Email/WhatsApp sending. Reminder scheduling in the UI only changes in-memory state; no message
-  is ever actually sent.
-- Payment processing of any kind — by design, DuesPilot does not process payments.
-- Tally/Zoho Books integrations — placeholders only, shown as "Coming soon" in Settings.
-- Analytics — GA4/GTM event-firing code exists in the demo-request form (`gtag`/`dataLayer` calls)
-  but no tracking ID is wired in; nothing is sent anywhere until one is configured.
+- **Database**: PostgreSQL via Drizzle ORM (`src/db/schema.ts`). Fully normalized, multi-tenant
+  (every table has `organization_id`, every query filters by it).
+- **Auth**: real sessions — bcrypt password hashing, HMAC-signed httpOnly cookies, server-side
+  session table, 5-role RBAC (Owner/Admin/Finance Manager/Accounts Executive/Read-only).
+- **Invoices, customers, payments, follow-ups, disputes**: full CRUD against the real database,
+  not mock data. Invoice status (`UNPAID`/`PARTIALLY_PAID`/`PAID`/`OVERDUE`/`DISPUTED`/`CANCELLED`)
+  is computed live from `amount` vs. the sum of `payment_allocations`, never cached/hardcoded.
+- **CSV/Excel import**: upload → map columns → preview/validate → commit, with duplicate
+  detection and a downloadable sample template.
+- **Reports**: all 6 reports + the dashboard's charts and stat tiles are live SQL aggregates
+  (`src/app/api/reports/summary/route.ts`), not hardcoded numbers.
+- **Audit log**: every write records who/what/when (`audit_logs` table), shown on the Overview
+  page's "Recent Activity" and available via `/api/team`.
+
+## Still NOT built (needs credentials/a decision you make, not more code alone)
+
+- **Email/WhatsApp sending.** The Settings page's reminder toggles are UI-only and labelled as
+  such — no message is ever sent until a provider is configured (see env vars below).
+- **File storage for dispute attachments.** The schema has `dispute_attachments` for metadata, but
+  no actual file upload/storage integration (e.g. Vercel Blob) is wired in yet.
+- **Payment collection / payment gateway.** Deliberately not built, per spec — DuesPilot tracks
+  receivables, it does not collect payments.
+- **Tally/Zoho Books integrations** — still "Coming soon" placeholders in Settings.
+- **Account/data deletion self-service** — the "Request account deletion" button is disabled;
+  "Export all data" works today (client-side CSV export of every table).
 
 ## Environment variables
 
 | Variable | Required for | Notes |
 |---|---|---|
-| `NEXT_PUBLIC_WHATSAPP_NUMBER` | WhatsApp contact CTA on `/contact` | Plain digits with country code, e.g. `9190000000000`. Omit to hide the CTA (a "coming soon" placeholder is shown instead). |
-| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Analytics | Not yet wired into the codebase — add a GA4/GTM snippet to `src/app/layout.tsx` and reference this variable before enabling. |
-| Database connection (e.g. `DATABASE_URL`, or Supabase `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`) | Real persistence, auth | Not referenced anywhere yet — required before `/api/demo-request` or `/login` can be made real. **Never expose a service-role key to the client/browser bundle.** |
-| Transactional email provider key (e.g. Resend, SES, Postmark) | Demo request notifications, reminder emails | Not referenced yet. |
-| WhatsApp Business Platform credentials | Reminder sending | Requires Meta Business verification; not referenced yet. |
+| `DATABASE_URL` | Everything | Postgres connection string. Locally this sandbox uses `postgresql://postgres:duespilot_local@localhost:5432/duespilot` (see `.env`, gitignored). For production, provision a managed Postgres (Neon, Supabase, or Vercel Postgres/Neon integration) and set this in the Vercel project's environment variables — **never commit it**. |
+| `SESSION_SECRET` | Auth | Random 32+ byte secret used to HMAC-sign session cookies. Generate a fresh one for production (`openssl rand -hex 32`) — do not reuse the local dev value. |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | Email reminders | Not yet referenced in code — add an email-sending helper before enabling the "Email reminders" toggle for real. |
+| `WHATSAPP_BUSINESS_TOKEN`, `WHATSAPP_PHONE_ID` | WhatsApp reminders | Requires Meta Business verification; not referenced yet. |
+| `BLOB_READ_WRITE_TOKEN` | Dispute attachment file storage | Only needed once file upload for disputes is implemented (Vercel Blob is the natural fit alongside this deployment target). |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Analytics | Not yet wired into the codebase. |
 
-## Deploying to Vercel
+## Deploying to production
 
-1. Push this repository to a Git provider (GitHub/GitLab/Bitbucket) connected to Vercel, or deploy
-   directly via the Vercel CLI/dashboard.
-2. Framework preset: **Next.js** (auto-detected). Build command: `next build`. Output: managed by
-   Next.js automatically.
-3. Add any environment variables from the table above in the Vercel project settings before the
-   first production deploy that needs them.
-4. No server has been provisioned and no project has been created on Vercel from this session —
-   do that as a separate explicit step when ready to go live.
+1. **Provision a managed Postgres.** Easiest options: Neon (neon.tech, has a generous free tier
+   and a native Vercel integration) or Supabase. Either way you just need the resulting
+   `postgresql://...` connection string.
+2. **Set env vars** in the Vercel project: `DATABASE_URL`, `SESSION_SECRET` at minimum.
+3. **Push the schema**: `npx drizzle-kit push` with `DATABASE_URL` pointed at the production
+   database (run this from a machine/CI step with that env var set — it directly applies the
+   schema in `src/db/schema.ts`, no separate migration files are generated by this project).
+4. **Seed demo/initial data (optional)**: `npx tsx scripts/seed.ts` against the production
+   `DATABASE_URL` if you want the same demo organization + users there; otherwise the first real
+   user needs to be inserted directly (there is no public sign-up flow — this is an invite-only,
+   per-organization product, by design).
+5. **Deploy** via Vercel (Next.js preset, auto-detected).
+6. Log in with whichever user you seeded/inserted and confirm `/dashboard` loads with real data.
 
 ## Known limitations to flag before go-live
 
-- `/dashboard` has `robots: { index: false }` and is disallowed in `robots.txt`, but it is **not
-  authentication-protected** — anyone with the URL can view it. Add real auth before sharing this
-  URL outside the team, or keep it demo-only.
-- The demo request API route (`src/app/api/demo-request/route.ts`) validates and logs submissions
-  server-side but does not persist them anywhere. Leads will be lost until a database or CRM
-  integration is added.
-- Legal pages are drafts and are clearly marked as such in the UI; have them reviewed before
-  removing the draft notice.
-- Pricing figures, the onboarding fee range, and all dashboard numbers are explicitly illustrative
-  and labelled as demo/proposed data throughout the UI — keep these labels if the content is
-  reused, to avoid misrepresenting them as live figures or guaranteed pricing.
+- `middleware.ts` only checks for the session cookie's *presence* at the edge (Postgres isn't
+  reachable from the Edge runtime); full validation (expiry, active flag, role) happens
+  server-side in the dashboard layout and in every API route via `getCurrentUser()`. This is
+  standard practice, not a gap, but worth knowing if you add more edge-only routes.
+- The login rate limiter (`src/lib/rate-limit.ts`) is in-process memory — correct for a single
+  long-running server, but **not shared across multiple concurrent serverless instances**. For
+  production-grade distributed brute-force protection, swap in a shared store (e.g.
+  `@upstash/ratelimit` with Upstash Redis) using the same key scheme.
+- No automated test suite (unit/integration) exists yet — verification so far is manual
+  (`tsc --noEmit`, `eslint`, `next build`, and live API smoke tests against local Postgres,
+  described in `docs/PHASE2_REPORT.md`). Recommended next step before heavy production use.
+- Legal pages are drafts, not reviewed by counsel.
+- Pricing figures are illustrative; confirm before relying on them commercially.

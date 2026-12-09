@@ -4,6 +4,10 @@ import { useState } from "react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { Loader2 } from "lucide-react";
+import { api, ApiError, type InvoiceRow, type CustomerRow, type PaymentRow, type FollowUpRow, type DisputeRow } from "@/lib/api-client";
+import { downloadCsv } from "@/lib/csv";
+import { useSession } from "@/components/dashboard/SessionContext";
 
 function Toggle({ label, desc, defaultOn }: { label: string; desc: string; defaultOn?: boolean }) {
   const [on, setOn] = useState(!!defaultOn);
@@ -17,97 +21,126 @@ function Toggle({ label, desc, defaultOn }: { label: string; desc: string; defau
         onClick={() => setOn((o) => !o)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-blue" : "bg-border"}`}
       >
-        <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-            on ? "translate-x-5" : "translate-x-0.5"
-          }`}
-        />
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : "translate-x-0.5"}`} />
       </button>
     </div>
   );
 }
 
+const CAN_MANAGE = ["OWNER", "ADMIN"];
+
 export default function SettingsPage() {
+  const session = useSession();
+  const canManage = CAN_MANAGE.includes(session.role);
+  const [orgName, setOrgName] = useState(session.organizationName);
+  const [savingOrg, setSavingOrg] = useState(false);
+  const [orgSaved, setOrgSaved] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  async function saveOrgName(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingOrg(true);
+    setOrgSaved(false);
+    try {
+      await api.patch("/api/org", { name: orgName });
+      setOrgSaved(true);
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : "Could not save.");
+    } finally {
+      setSavingOrg(false);
+    }
+  }
+
+  async function exportAllData() {
+    setExporting(true);
+    try {
+      const [invoices, customers, payments, followUps, disputes] = await Promise.all([
+        api.get<InvoiceRow[]>("/api/invoices"),
+        api.get<CustomerRow[]>("/api/customers"),
+        api.get<PaymentRow[]>("/api/payments"),
+        api.get<FollowUpRow[]>("/api/followups"),
+        api.get<DisputeRow[]>("/api/disputes"),
+      ]);
+      downloadCsv("duespilot-export-invoices.csv", invoices as unknown as Record<string, string | number>[]);
+      downloadCsv("duespilot-export-customers.csv", customers as unknown as Record<string, string | number>[]);
+      downloadCsv("duespilot-export-payments.csv", payments as unknown as Record<string, string | number>[]);
+      downloadCsv("duespilot-export-followups.csv", followUps as unknown as Record<string, string | number>[]);
+      downloadCsv("duespilot-export-disputes.csv", disputes as unknown as Record<string, string | number>[]);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader>
-          <h2 className="font-semibold text-ink">Organisation</h2>
-        </CardHeader>
-        <CardBody className="grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm">
-            <span className="font-medium text-ink">Business name</span>
-            <input defaultValue="Shree Industries Pvt. Ltd." className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm" />
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium text-ink">GSTIN</span>
-            <input defaultValue="09AAAAA0000A1Z5" className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm" />
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium text-ink">City</span>
-            <input defaultValue="Ghaziabad" className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm" />
-          </label>
-          <label className="block text-sm">
-            <span className="font-medium text-ink">Default payment terms</span>
-            <select defaultValue="30" className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm">
-              {[15, 30, 45, 60].map((d) => (
-                <option key={d} value={d}>
-                  Net {d} days
-                </option>
-              ))}
-            </select>
-          </label>
+        <CardHeader><h2 className="font-semibold text-ink">Organisation</h2></CardHeader>
+        <CardBody>
+          <form onSubmit={saveOrgName} className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm sm:col-span-2">
+              <span className="font-medium text-ink">Business name</span>
+              <input
+                value={orgName}
+                onChange={(e) => { setOrgName(e.target.value); setOrgSaved(false); }}
+                disabled={!canManage}
+                className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm disabled:bg-bg disabled:text-ink-soft"
+              />
+            </label>
+            {canManage && (
+              <div className="sm:col-span-2">
+                <Button type="submit" size="sm" disabled={savingOrg}>
+                  {savingOrg ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+                </Button>
+                {orgSaved && <span className="ml-3 text-xs text-success">Saved.</span>}
+              </div>
+            )}
+          </form>
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader>
-          <h2 className="font-semibold text-ink">Reminder Preferences</h2>
-        </CardHeader>
+        <CardHeader><h2 className="font-semibold text-ink">Reminder Preferences</h2></CardHeader>
         <CardBody>
+          <p className="mb-2 text-xs text-warning">
+            These toggles reflect intent only — see Integrations below for what must be configured before any
+            reminder actually sends.
+          </p>
           <Toggle label="Email reminders" desc="Send automated email reminders for upcoming and overdue invoices." defaultOn />
-          <Toggle label="WhatsApp reminders" desc="Requires official WhatsApp Business Platform integration to be configured." />
+          <Toggle label="WhatsApp reminders" desc="Requires the official WhatsApp Business Platform integration to be configured." />
           <Toggle label="Weekly summary email" desc="A weekly outstanding and overdue summary to the finance manager." defaultOn />
           <Toggle label="Promise-to-pay alerts" desc="Notify the assigned user when a promised payment date passes." defaultOn />
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader className="flex items-center justify-between">
-          <h2 className="font-semibold text-ink">Integrations</h2>
-        </CardHeader>
+        <CardHeader><h2 className="font-semibold text-ink">Integrations</h2></CardHeader>
         <CardBody className="space-y-3">
           {[
-            { name: "Email provider (SMTP / transactional)", status: "Not connected" },
-            { name: "WhatsApp Business Platform", status: "Not connected" },
-            { name: "TallyPrime", status: "Coming soon" },
-            { name: "Zoho Books", status: "Coming soon" },
-            { name: "Google Analytics 4 / GTM", status: "Not connected" },
+            { name: "Email provider (SMTP / transactional)", status: "Not connected", env: "SMTP_HOST, SMTP_USER, SMTP_PASSWORD" },
+            { name: "WhatsApp Business Platform", status: "Not connected", env: "WHATSAPP_BUSINESS_TOKEN, WHATSAPP_PHONE_ID" },
+            { name: "File storage (for dispute attachments)", status: "Not connected", env: "BLOB_READ_WRITE_TOKEN (Vercel Blob)" },
+            { name: "Google Analytics 4 / GTM", status: "Not connected", env: "NEXT_PUBLIC_GA_MEASUREMENT_ID" },
           ].map((i) => (
-            <div key={i.name} className="flex items-center justify-between border-b border-border py-2.5 last:border-0">
-              <span className="text-sm text-ink">{i.name}</span>
-              <div className="flex items-center gap-2">
-                <Badge tone="neutral">{i.status}</Badge>
-                <Button variant="outline" size="sm" disabled>
-                  Connect
-                </Button>
+            <div key={i.name} className="flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0">
+              <div>
+                <span className="text-sm text-ink">{i.name}</span>
+                <p className="text-xs text-ink-soft">Needs: {i.env}</p>
               </div>
+              <Badge tone="neutral">{i.status}</Badge>
             </div>
           ))}
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader>
-          <h2 className="font-semibold text-ink">Data &amp; Privacy</h2>
-        </CardHeader>
+        <CardHeader><h2 className="font-semibold text-ink">Data &amp; Privacy</h2></CardHeader>
         <CardBody className="space-y-3 text-sm text-ink-soft">
-          <p>Your organisation&rsquo;s data is isolated from other organisations on DuesPilot.</p>
+          <p>Your organisation&rsquo;s data is isolated from every other organisation on DuesPilot (every query is scoped by organisation id).</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" disabled>
-              Export all data
+            <Button variant="outline" size="sm" onClick={exportAllData} disabled={exporting}>
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Export all data (CSV)"}
             </Button>
-            <Button variant="outline" size="sm" disabled>
+            <Button variant="outline" size="sm" disabled title="Not yet implemented — see known limitations">
               Request account deletion
             </Button>
           </div>

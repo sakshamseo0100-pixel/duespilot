@@ -1,0 +1,397 @@
+// DuesPilot database schema (Drizzle ORM, PostgreSQL).
+//
+// Works against any Postgres: this sandbox's local instance for dev/testing,
+// and a hosted provider (Neon / Supabase both have a free tier) in
+// production via Vercel's DATABASE_URL env var. See docs/DEPLOYMENT.md.
+
+import {
+  pgTable,
+  pgEnum,
+  text,
+  timestamp,
+  doublePrecision,
+  boolean,
+  integer,
+  uniqueIndex,
+  index,
+} from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+import { createId } from "@paralleldrive/cuid2";
+
+const id = () => text("id").primaryKey().$defaultFn(() => createId());
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+export const roleEnum = pgEnum("role", [
+  "OWNER",
+  "ADMIN",
+  "FINANCE_MANAGER",
+  "ACCOUNTS_EXECUTIVE",
+  "READ_ONLY",
+]);
+
+export const invoiceStatusEnum = pgEnum("invoice_status", [
+  "UNPAID",
+  "PARTIALLY_PAID",
+  "PAID",
+  "OVERDUE",
+  "DISPUTED",
+  "CANCELLED",
+]);
+
+export const paymentMethodEnum = pgEnum("payment_method", [
+  "NEFT",
+  "RTGS",
+  "IMPS",
+  "UPI",
+  "CHEQUE",
+  "OTHER",
+]);
+
+export const followUpStatusEnum = pgEnum("follow_up_status", [
+  "PENDING",
+  "SCHEDULED",
+  "CONTACTED",
+  "PROMISE_TO_PAY",
+  "AWAITING_PAYMENT",
+  "DISPUTED",
+  "RESOLVED",
+  "ESCALATED",
+]);
+
+export const channelEnum = pgEnum("channel", [
+  "EMAIL",
+  "WHATSAPP",
+  "PHONE_CALL",
+  "SMS",
+]);
+
+export const disputeCategoryEnum = pgEnum("dispute_category", [
+  "QUANTITY",
+  "QUALITY",
+  "RATE",
+  "BILLING",
+  "DAMAGE",
+  "DELIVERY",
+  "OTHER",
+]);
+
+export const disputeStatusEnum = pgEnum("dispute_status", [
+  "OPEN",
+  "UNDER_REVIEW",
+  "AWAITING_CUSTOMER",
+  "RESOLVED",
+  "REJECTED",
+]);
+
+// ---------------------------------------------------------------------------
+// Organizations & users
+// ---------------------------------------------------------------------------
+
+export const organizations = pgTable("organizations", {
+  id: id(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    name: text("name").notNull(),
+    email: text("email").notNull().unique(),
+    passwordHash: text("password_hash").notNull(),
+    role: roleEnum("role").notNull().default("READ_ONLY"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("users_org_idx").on(t.organizationId)]
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)]
+);
+
+// ---------------------------------------------------------------------------
+// Customers
+// ---------------------------------------------------------------------------
+
+export const customers = pgTable(
+  "customers",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    code: text("code").notNull(),
+    businessName: text("business_name").notNull(),
+    contactPerson: text("contact_person").notNull(),
+    phone: text("phone").notNull(),
+    email: text("email"),
+    gstin: text("gstin"),
+    billingAddress: text("billing_address"),
+    city: text("city"),
+    industry: text("industry"),
+    paymentTermsDays: integer("payment_terms_days").notNull().default(30),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("customers_org_code_idx").on(t.organizationId, t.code),
+    index("customers_org_idx").on(t.organizationId),
+  ]
+);
+
+// ---------------------------------------------------------------------------
+// Invoices
+// ---------------------------------------------------------------------------
+
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    invoiceNumber: text("invoice_number").notNull(),
+    invoiceDate: timestamp("invoice_date").notNull(),
+    dueDate: timestamp("due_date").notNull(),
+    amount: doublePrecision("amount").notNull(),
+    status: invoiceStatusEnum("status").notNull().default("UNPAID"),
+    notes: text("notes"),
+    cancelledAt: timestamp("cancelled_at"),
+    cancelReason: text("cancel_reason"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("invoices_org_customer_number_idx").on(
+      t.organizationId,
+      t.customerId,
+      t.invoiceNumber
+    ),
+    index("invoices_org_idx").on(t.organizationId),
+    index("invoices_org_status_idx").on(t.organizationId, t.status),
+    index("invoices_org_duedate_idx").on(t.organizationId, t.dueDate),
+  ]
+);
+
+// ---------------------------------------------------------------------------
+// Payments & allocations
+// ---------------------------------------------------------------------------
+
+export const payments = pgTable(
+  "payments",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    amount: doublePrecision("amount").notNull(),
+    paymentDate: timestamp("payment_date").notNull(),
+    method: paymentMethodEnum("method").notNull(),
+    referenceNumber: text("reference_number"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("payments_org_idx").on(t.organizationId),
+    index("payments_org_customer_idx").on(t.organizationId, t.customerId),
+  ]
+);
+
+export const paymentAllocations = pgTable(
+  "payment_allocations",
+  {
+    id: id(),
+    paymentId: text("payment_id")
+      .notNull()
+      .references(() => payments.id, { onDelete: "cascade" }),
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoices.id),
+    amount: doublePrecision("amount").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("alloc_payment_idx").on(t.paymentId),
+    index("alloc_invoice_idx").on(t.invoiceId),
+  ]
+);
+
+// ---------------------------------------------------------------------------
+// Follow-ups
+// ---------------------------------------------------------------------------
+
+export const followUps = pgTable(
+  "follow_ups",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    invoiceId: text("invoice_id").references(() => invoices.id),
+    status: followUpStatusEnum("status").notNull().default("PENDING"),
+    channel: channelEnum("channel").notNull(),
+    priority: text("priority").notNull().default("Medium"),
+    promiseToPayDate: timestamp("promise_to_pay_date"),
+    nextAction: text("next_action"),
+    notes: text("notes"),
+    assignedToId: text("assigned_to_id").references(() => users.id),
+    lastContactAt: timestamp("last_contact_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("followups_org_idx").on(t.organizationId),
+    index("followups_org_status_idx").on(t.organizationId, t.status),
+  ]
+);
+
+export const reminderTemplates = pgTable("reminder_templates", {
+  id: id(),
+  organizationId: text("organization_id")
+    .notNull()
+    .references(() => organizations.id),
+  name: text("name").notNull(),
+  channel: channelEnum("channel").notNull(),
+  subject: text("subject"),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Disputes
+// ---------------------------------------------------------------------------
+
+export const disputes = pgTable(
+  "disputes",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoices.id),
+    category: disputeCategoryEnum("category").notNull(),
+    description: text("description").notNull(),
+    status: disputeStatusEnum("status").notNull().default("OPEN"),
+    assignedToId: text("assigned_to_id").references(() => users.id),
+    nextActionDate: timestamp("next_action_date"),
+    resolutionNotes: text("resolution_notes"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("disputes_org_idx").on(t.organizationId),
+    index("disputes_org_status_idx").on(t.organizationId, t.status),
+  ]
+);
+
+// Metadata only — see docs/DEPLOYMENT.md for wiring up real file storage.
+export const disputeAttachments = pgTable("dispute_attachments", {
+  id: id(),
+  disputeId: text("dispute_id")
+    .notNull()
+    .references(() => disputes.id, { onDelete: "cascade" }),
+  fileName: text("file_name").notNull(),
+  fileUrl: text("file_url"),
+  uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Audit log
+// ---------------------------------------------------------------------------
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id").references(() => users.id),
+    action: text("action").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id"),
+    detail: text("detail"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("audit_org_idx").on(t.organizationId),
+    index("audit_org_entity_idx").on(t.organizationId, t.entityType),
+  ]
+);
+
+// ---------------------------------------------------------------------------
+// Relations (for query API ergonomics)
+// ---------------------------------------------------------------------------
+
+export const customersRelations = relations(customers, ({ many }) => ({
+  invoices: many(invoices),
+  payments: many(payments),
+  followUps: many(followUps),
+  disputes: many(disputes),
+}));
+
+export const invoicesRelations = relations(invoices, ({ one, many }) => ({
+  customer: one(customers, {
+    fields: [invoices.customerId],
+    references: [customers.id],
+  }),
+  allocations: many(paymentAllocations),
+}));
+
+export const paymentsRelations = relations(payments, ({ one, many }) => ({
+  customer: one(customers, {
+    fields: [payments.customerId],
+    references: [customers.id],
+  }),
+  allocations: many(paymentAllocations),
+}));
+
+export const paymentAllocationsRelations = relations(
+  paymentAllocations,
+  ({ one }) => ({
+    payment: one(payments, {
+      fields: [paymentAllocations.paymentId],
+      references: [payments.id],
+    }),
+    invoice: one(invoices, {
+      fields: [paymentAllocations.invoiceId],
+      references: [invoices.id],
+    }),
+  })
+);

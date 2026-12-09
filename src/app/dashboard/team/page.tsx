@@ -1,71 +1,113 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Shield, Mail } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Plus, Shield, Mail, Loader2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { api, ApiError, type TeamUserRow } from "@/lib/api-client";
+import { useSession, ROLE_LABELS, initials } from "@/components/dashboard/SessionContext";
 
-type Role = "Owner" | "Finance Manager" | "Accounts Executive" | "Managed Services (DuesPilot)";
-
-type Member = {
-  id: string;
-  name: string;
-  email: string;
-  role: Role;
-  status: "Active" | "Invited";
+const ROLE_DESCRIPTIONS: Record<string, string> = {
+  OWNER: "Full access, including billing, security settings and user management.",
+  ADMIN: "Full access to invoices, reports, reminders, disputes and team management.",
+  FINANCE_MANAGER: "Full access to invoices, reports, reminders and disputes. Cannot manage team members.",
+  ACCOUNTS_EXECUTIVE: "Can manage invoices, record payments and run follow-ups.",
+  READ_ONLY: "View-only access to all data. Cannot create, edit or record anything.",
 };
 
-const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  Owner: "Full access, including billing and user management.",
-  "Finance Manager": "Full access to invoices, reports, reminders and disputes.",
-  "Accounts Executive": "Can manage invoices, record payments and run follow-ups.",
-  "Managed Services (DuesPilot)": "Scoped access for DuesPilot's operations team, per your managed-service agreement.",
-};
-
-const initialTeam: Member[] = [
-  { id: "u1", name: "Rohit Aggarwal", email: "rohit@shreeindustries.in", role: "Owner", status: "Active" },
-  { id: "u2", name: "Priya Sharma", email: "priya@shreeindustries.in", role: "Finance Manager", status: "Active" },
-  { id: "u3", name: "Vikas Gupta", email: "vikas@shreeindustries.in", role: "Accounts Executive", status: "Active" },
-  { id: "u4", name: "DuesPilot Ops Team", email: "ops@duespilot.in", role: "Managed Services (DuesPilot)", status: "Invited" },
-];
+const CAN_MANAGE = ["OWNER", "ADMIN"];
 
 export default function TeamPage() {
-  const [team, setTeam] = useState(initialTeam);
+  const session = useSession();
+  const canManage = CAN_MANAGE.includes(session.role);
+  const [team, setTeam] = useState<TeamUserRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("Accounts Executive");
+  const [role, setRole] = useState("ACCOUNTS_EXECUTIVE");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [lastInvite, setLastInvite] = useState<{ email: string; temporaryPassword: string } | null>(null);
+
+  function load() {
+    setLoading(true);
+    api.get<{ users: TeamUserRow[] }>("/api/team").then((d) => setTeam(d.users)).finally(() => setLoading(false));
+  }
+  useEffect(() => {
+    api.get<{ users: TeamUserRow[] }>("/api/team").then((d) => { setTeam(d.users); setLoading(false); });
+  }, []);
+
+  async function toggleActive(user: TeamUserRow) {
+    try {
+      await api.patch(`/api/team/${user.id}`, { active: !user.active });
+      load();
+    } catch {
+      /* no-op; list stays as-is */
+    }
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await api.post<{ email: string; temporaryPassword: string }>("/api/team", { name, email, role });
+      setLastInvite(result);
+      setOpen(false);
+      setName("");
+      setEmail("");
+      load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not invite user.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
+      {lastInvite && (
+        <Card className="border-blue-light bg-blue-light/40 p-4 text-sm">
+          <p className="font-semibold text-ink">Account created for {lastInvite.email}</p>
+          <p className="mt-1 text-ink-soft">
+            No email provider is configured yet (see Settings), so share this temporary password with them
+            directly: <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs">{lastInvite.temporaryPassword}</code>
+          </p>
+        </Card>
+      )}
+
       <Card>
         <CardHeader className="flex items-center justify-between">
           <h2 className="font-semibold text-ink">Team Members</h2>
-          <Button size="sm" onClick={() => setOpen(true)}>
-            <Plus className="h-4 w-4" /> Invite User
-          </Button>
+          {canManage && (
+            <Button size="sm" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Invite User</Button>
+          )}
         </CardHeader>
         <CardBody className="space-y-3">
-          {team.map((m) => (
+          {loading && <Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" />}
+          {!loading && team.map((m) => (
             <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-light text-sm font-semibold text-blue">
-                  {m.name.split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                  {initials(m.name)}
                 </div>
                 <div>
                   <p className="text-sm font-medium text-ink">{m.name}</p>
-                  <p className="flex items-center gap-1 text-xs text-ink-soft">
-                    <Mail className="h-3 w-3" /> {m.email}
-                  </p>
+                  <p className="flex items-center gap-1 text-xs text-ink-soft"><Mail className="h-3 w-3" /> {m.email}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Badge tone="blue">
-                  <Shield className="h-3 w-3" /> {m.role}
-                </Badge>
-                <Badge tone={m.status === "Active" ? "success" : "warning"}>{m.status}</Badge>
+                <Badge tone="blue"><Shield className="h-3 w-3" /> {ROLE_LABELS[m.role]}</Badge>
+                {canManage && m.id !== session.id ? (
+                  <button onClick={() => toggleActive(m)}>
+                    <Badge tone={m.active ? "success" : "neutral"}>{m.active ? "Active" : "Deactivated"}</Badge>
+                  </button>
+                ) : (
+                  <Badge tone={m.active ? "success" : "neutral"}>{m.active ? "Active" : "Deactivated"}</Badge>
+                )}
               </div>
             </div>
           ))}
@@ -73,66 +115,46 @@ export default function TeamPage() {
       </Card>
 
       <Card>
-        <CardHeader>
-          <h2 className="font-semibold text-ink">Role Permissions</h2>
-        </CardHeader>
+        <CardHeader><h2 className="font-semibold text-ink">Role Permissions</h2></CardHeader>
         <CardBody className="space-y-3">
-          {(Object.keys(ROLE_DESCRIPTIONS) as Role[]).map((r) => (
+          {Object.entries(ROLE_DESCRIPTIONS).map(([r, desc]) => (
             <div key={r} className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 last:border-0 last:pb-0">
-              <span className="text-sm font-medium text-ink">{r}</span>
-              <span className="text-xs text-ink-soft">{ROLE_DESCRIPTIONS[r]}</span>
+              <span className="text-sm font-medium text-ink">{ROLE_LABELS[r as keyof typeof ROLE_LABELS]}</span>
+              <span className="text-xs text-ink-soft">{desc}</span>
             </div>
           ))}
         </CardBody>
       </Card>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Invite User">
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setTeam((t) => [...t, { id: `u${Date.now()}`, name, email, role, status: "Invited" }]);
-            setOpen(false);
-            setName("");
-            setEmail("");
-          }}
-        >
+        <form className="space-y-4" onSubmit={submit}>
           <label className="block text-sm">
             <span className="font-medium text-ink">Full name</span>
-            <input
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
-            />
+            <input required value={name} onChange={(e) => setName(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Email</span>
-            <input
-              required
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
-            />
+            <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Role</span>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as Role)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
-            >
-              {(Object.keys(ROLE_DESCRIPTIONS) as Role[]).map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
+            <select value={role} onChange={(e) => setRole(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
+              {Object.keys(ROLE_DESCRIPTIONS).map((r) => (
+                <option key={r} value={r}>{ROLE_LABELS[r as keyof typeof ROLE_LABELS]}</option>
               ))}
             </select>
           </label>
-          <Button type="submit" className="w-full">
-            Send Invite
+          {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <Button type="submit" className="w-full" disabled={submitting}>
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Account"}
           </Button>
+          <p className="text-xs text-ink-soft">
+            No email provider is configured, so this creates the account immediately with a temporary
+            password shown to you once — it does not send a real invite email yet.
+          </p>
         </form>
       </Modal>
     </div>

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { DashboardDataProvider } from "@/components/dashboard/DashboardDataContext";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { SessionProvider } from "@/components/dashboard/SessionContext";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
 
@@ -11,9 +13,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login?next=/dashboard");
+  }
+
   return (
-    <DashboardDataProvider>
+    <SessionProvider user={user}>
       <div className="flex min-h-screen bg-bg">
         <Sidebar className="hidden lg:flex" />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -21,6 +28,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <main className="flex-1 p-4 sm:p-6">{children}</main>
         </div>
       </div>
-    </DashboardDataProvider>
+    </SessionProvider>
   );
 }
