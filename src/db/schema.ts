@@ -93,6 +93,9 @@ export const disputeStatusEnum = pgEnum("dispute_status", [
 export const organizations = pgTable("organizations", {
   id: id(),
   name: text("name").notNull(),
+  // How this organization came to exist: the original hand-seeded demo org,
+  // or a real business that signed up through the public /signup flow.
+  source: text("source").notNull().default("SEEDED"), // 'SEEDED' | 'SIGNUP'
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -106,9 +109,17 @@ export const users = pgTable(
       .references(() => organizations.id),
     name: text("name").notNull(),
     email: text("email").notNull().unique(),
-    passwordHash: text("password_hash").notNull(),
+    // Nullable: a user who signed up via Google only has no password set.
+    passwordHash: text("password_hash"),
+    // Google OAuth subject id, when this account was created/linked via
+    // "Continue with Google". Unique when present.
+    googleId: text("google_id").unique(),
     role: roleEnum("role").notNull().default("READ_ONLY"),
     active: boolean("active").notNull().default(true),
+    // True only for DuesPilot's own operating team (not a customer's OWNER
+    // role) — grants access to the cross-organization /dashboard/platform
+    // view. Set manually; there is no self-service way to become one.
+    isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

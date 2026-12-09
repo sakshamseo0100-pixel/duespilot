@@ -59,6 +59,10 @@ export async function POST(req: NextRequest) {
 
   if (!user || !user.active) return genericError;
 
+  // A Google-only account has no password set — it must sign in via
+  // "Continue with Google" instead.
+  if (!user.passwordHash) return genericError;
+
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return genericError;
 

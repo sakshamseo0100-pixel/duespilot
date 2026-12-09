@@ -68,6 +68,10 @@ export type SessionUser = {
     | "READ_ONLY";
   organizationId: string;
   organizationName: string;
+  // True only for DuesPilot's own operating team — see schema.ts comment on
+  // users.isPlatformAdmin. Grants access to /dashboard/platform, which lists
+  // every signed-up organization across all tenants.
+  isPlatformAdmin: boolean;
 };
 
 export async function createSession(userId: string): Promise<void> {
@@ -113,6 +117,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       email: users.email,
       role: users.role,
       active: users.active,
+      isPlatformAdmin: users.isPlatformAdmin,
       organizationId: users.organizationId,
       organizationName: organizations.name,
     })
@@ -132,6 +137,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     role: row.role,
     organizationId: row.organizationId,
     organizationName: row.organizationName,
+    isPlatformAdmin: row.isPlatformAdmin,
   };
 }
 

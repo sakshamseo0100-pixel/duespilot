@@ -9,6 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function LoginPage() {
+  const googleEnabled = Boolean(
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+  );
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-gradient-to-b from-blue-light/60 to-transparent px-5 py-16">
       <div className="w-full max-w-sm rounded-2xl border border-border bg-white p-8 shadow-sm">
@@ -20,7 +23,7 @@ export default function LoginPage() {
         <p className="mt-1 text-center text-sm text-ink-soft">Access your receivables dashboard</p>
 
         <Suspense fallback={null}>
-          <LoginForm />
+          <LoginForm googleEnabled={googleEnabled} />
         </Suspense>
 
         <div className="mt-5 rounded-lg bg-bg px-3 py-2.5 text-xs text-ink-soft">
@@ -32,8 +35,8 @@ export default function LoginPage() {
         </div>
         <p className="mt-4 text-center text-sm text-ink-soft">
           New to DuesPilot?{" "}
-          <Link href="/contact" className="font-semibold text-blue hover:underline">
-            Book a free demo
+          <Link href="/signup" className="font-semibold text-blue hover:underline">
+            Create a free account
           </Link>
         </p>
       </div>
