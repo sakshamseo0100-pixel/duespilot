@@ -26,14 +26,7 @@ export default function LoginPage() {
           <LoginForm googleEnabled={googleEnabled} />
         </Suspense>
 
-        <div className="mt-5 rounded-lg bg-bg px-3 py-2.5 text-xs text-ink-soft">
-          <p className="font-semibold text-ink">Demo credentials</p>
-          <p className="mt-1">
-            owner@duespilot.demo / finance@duespilot.demo / accounts@duespilot.demo / viewer@duespilot.demo
-          </p>
-          <p>password: DuesPilot@123</p>
-        </div>
-        <p className="mt-4 text-center text-sm text-ink-soft">
+        <p className="mt-5 text-center text-sm text-ink-soft">
           New to DuesPilot?{" "}
           <Link href="/signup" className="font-semibold text-blue hover:underline">
             Create a free account
