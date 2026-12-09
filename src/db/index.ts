@@ -6,10 +6,16 @@ declare global {
   var __duespilot_pg__: ReturnType<typeof postgres> | undefined;
 }
 
-const connectionString = process.env.DATABASE_URL;
+// APP_DATABASE_URL takes priority over DATABASE_URL: this project also has a
+// Vercel-managed Neon marketplace integration connected, which auto-syncs its
+// own DATABASE_URL value into the project's env vars on every deploy
+// (overwriting any manual value). To avoid that clash, the app's own
+// connection string is stored under APP_DATABASE_URL instead, and DATABASE_URL
+// is kept only as a local-dev fallback.
+const connectionString = process.env.APP_DATABASE_URL ?? process.env.DATABASE_URL;
 if (!connectionString) {
   throw new Error(
-    "DATABASE_URL is not set. See docs/DEPLOYMENT.md for how to configure a database."
+    "APP_DATABASE_URL (or DATABASE_URL for local dev) is not set. See docs/DEPLOYMENT.md for how to configure a database."
   );
 }
 
