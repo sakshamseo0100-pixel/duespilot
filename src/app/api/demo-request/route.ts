@@ -1,16 +1,6 @@
-import { NextResponse } from "next/server";
-
-// ---------------------------------------------------------------------------
-// Demo request intake endpoint.
-//
-// PRODUCTION TODO:
-// This currently validates the payload and returns success, but does not
-// persist the lead anywhere. Before going live, wire this up to:
-//   1. A database insert (see docs/DATABASE_SCHEMA.md — "leads" / "demo_requests" table), and/or
-//   2. A CRM or email notification (e.g. via a transactional email provider).
-// Required environment variables for a real integration are documented in
-// docs/DEPLOYMENT.md.
-// ---------------------------------------------------------------------------
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/db";
+import { demoRequests } from "@/db/schema";
 
 type DemoRequestPayload = {
   fullName: string;
@@ -44,7 +34,7 @@ const REQUIRED_FIELDS: (keyof DemoRequestPayload)[] = [
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^(\+91[\s-]?)?[6-9]\d{9}$/;
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   let body: Partial<DemoRequestPayload>;
   try {
     body = await request.json();
@@ -68,11 +58,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid Indian phone number." }, { status: 400 });
   }
 
-  // No persistence layer is connected in this environment. Log server-side
-  // only, for local/dev visibility — replace with a real datastore write.
-  console.log("[demo-request] received (not persisted):", {
-    ...body,
-    receivedAt: new Date().toISOString(),
+  await db.insert(demoRequests).values({
+    fullName: body.fullName!,
+    businessName: body.businessName!,
+    businessEmail: body.businessEmail!,
+    phone: body.phone!,
+    industry: body.industry!,
+    city: body.city!,
+    monthlyInvoiceVolume: body.monthlyInvoiceVolume!,
+    estimatedOutstanding: body.estimatedOutstanding!,
+    currentAccountingSoftware: body.currentAccountingSoftware!,
+    mainChallenge: body.mainChallenge!,
+    preferredContactMethod: body.preferredContactMethod!,
+    message: body.message ? String(body.message) : null,
   });
 
   return NextResponse.json({ ok: true });

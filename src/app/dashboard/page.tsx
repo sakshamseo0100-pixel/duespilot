@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatINR, formatDate } from "@/lib/utils";
 import { api, type FollowUpRow } from "@/lib/api-client";
+import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 
 type Summary = {
   totals: { totalOutstanding: number; overdueAmount: number; dueThisWeek: number; paidLast30Days: number };
@@ -44,6 +45,8 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
+      <OnboardingChecklist />
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={Wallet} label="Total Receivables" value={formatINR(t.totalOutstanding)} tone="navy" />
         <StatCard icon={AlertTriangle} label="Total Overdue" value={formatINR(t.overdueAmount)} tone="error" />

@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { organizations, users, customers, invoices } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { Card, CardHeader } from "@/components/ui/Card";
+import { LeadsTable } from "@/components/platform/LeadsTable";
 
 export const metadata: Metadata = {
   title: "Platform",
@@ -112,6 +113,8 @@ export default async function PlatformPage() {
           </table>
         </div>
       </Card>
+
+      <LeadsTable />
     </div>
   );
 }

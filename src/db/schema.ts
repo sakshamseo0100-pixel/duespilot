@@ -90,6 +90,26 @@ export const disputeStatusEnum = pgEnum("dispute_status", [
 // Organizations & users
 // ---------------------------------------------------------------------------
 
+// Leads from the public "Request a demo" / contact form. Not tied to an
+// organization — these are prospects, not signed-up accounts yet.
+export const demoRequests = pgTable("demo_requests", {
+  id: id(),
+  fullName: text("full_name").notNull(),
+  businessName: text("business_name").notNull(),
+  businessEmail: text("business_email").notNull(),
+  phone: text("phone").notNull(),
+  industry: text("industry").notNull(),
+  city: text("city").notNull(),
+  monthlyInvoiceVolume: text("monthly_invoice_volume").notNull(),
+  estimatedOutstanding: text("estimated_outstanding").notNull(),
+  currentAccountingSoftware: text("current_accounting_software").notNull(),
+  mainChallenge: text("main_challenge").notNull(),
+  preferredContactMethod: text("preferred_contact_method").notNull(),
+  message: text("message"),
+  status: text("status").notNull().default("NEW"), // 'NEW' | 'CONTACTED' | 'CONVERTED' | 'DISMISSED'
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 export const organizations = pgTable("organizations", {
   id: id(),
   name: text("name").notNull(),
