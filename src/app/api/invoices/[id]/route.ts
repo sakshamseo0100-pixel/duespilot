@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { invoices, customers, paymentAllocations, payments } from "@/db/schema";
+import { invoices, customers, paymentAllocations, payments, invoiceAttachments } from "@/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
@@ -65,12 +65,26 @@ export async function GET(
       manualStatus: invoice.manualStatus as EffectiveStatus,
     });
 
+    const attachments = await db
+      .select({
+        id: invoiceAttachments.id,
+        fileName: invoiceAttachments.fileName,
+        fileUrl: invoiceAttachments.fileUrl,
+        contentType: invoiceAttachments.contentType,
+        sizeBytes: invoiceAttachments.sizeBytes,
+        uploadedAt: invoiceAttachments.uploadedAt,
+      })
+      .from(invoiceAttachments)
+      .where(eq(invoiceAttachments.invoiceId, id))
+      .orderBy(invoiceAttachments.uploadedAt);
+
     return NextResponse.json({
       ...invoice,
       allocated,
       outstanding: outstandingOf(invoice.amount, allocated),
       status,
       paymentHistory: history,
+      attachments,
     });
   } catch (err) {
     return errorResponse(err);

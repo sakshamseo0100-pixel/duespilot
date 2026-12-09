@@ -207,6 +207,25 @@ export const invoices = pgTable(
   ]
 );
 
+// Scanned copies / photos of an invoice (e.g. a physical bill photographed
+// on a phone), stored in Vercel Blob. fileUrl is the public Blob URL.
+export const invoiceAttachments = pgTable(
+  "invoice_attachments",
+  {
+    id: id(),
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    fileUrl: text("file_url").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    uploadedByUserId: text("uploaded_by_user_id").references(() => users.id),
+    uploadedAt: timestamp("uploaded_at").notNull().defaultNow(),
+  },
+  (t) => [index("invoice_attachments_invoice_idx").on(t.invoiceId)]
+);
+
 // ---------------------------------------------------------------------------
 // Payments & allocations
 // ---------------------------------------------------------------------------

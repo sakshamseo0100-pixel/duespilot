@@ -60,6 +60,9 @@ export async function GET(req: NextRequest) {
         createdAt: invoices.createdAt,
         updatedAt: invoices.updatedAt,
         allocated: allocatedSubquery,
+        attachmentCount: sql<number>`COALESCE((
+          SELECT COUNT(*) FROM invoice_attachments ia WHERE ia.invoice_id = "invoices"."id"
+        ), 0)`,
       })
       .from(invoices)
       .innerJoin(customers, eq(invoices.customerId, customers.id))

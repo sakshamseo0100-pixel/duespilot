@@ -24,12 +24,26 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
+async function requestNoJsonHeader<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.fields);
+  }
+  return res.json();
+}
+
 export const api = {
   get: <T>(url: string) => request<T>(url),
   post: <T>(url: string, body?: unknown) =>
     request<T>(url, { method: "POST", body: body !== undefined ? JSON.stringify(body) : undefined }),
   patch: <T>(url: string, body?: unknown) =>
     request<T>(url, { method: "PATCH", body: body !== undefined ? JSON.stringify(body) : undefined }),
+  delete: <T>(url: string) => request<T>(url, { method: "DELETE" }),
+  // Multipart upload — the browser sets its own Content-Type (with
+  // boundary), so this bypasses the JSON-header wrapper above.
+  upload: <T>(url: string, formData: FormData) =>
+    requestNoJsonHeader<T>(url, { method: "POST", body: formData }),
 };
 
 // --- shared types mirroring API responses -----------------------------
@@ -50,6 +64,16 @@ export type InvoiceRow = {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
+  attachmentCount?: number;
+};
+
+export type InvoiceAttachment = {
+  id: string;
+  fileName: string;
+  fileUrl: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
 };
 
 export type CustomerRow = {
