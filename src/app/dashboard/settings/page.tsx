@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -36,6 +36,19 @@ export default function SettingsPage() {
   const [savingOrg, setSavingOrg] = useState(false);
   const [orgSaved, setOrgSaved] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [integrations, setIntegrations] = useState<{
+    email: boolean;
+    whatsapp: boolean;
+    fileStorage: boolean;
+    analytics: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    api
+      .get<typeof integrations>("/api/org/integrations")
+      .then(setIntegrations)
+      .catch(() => setIntegrations(null));
+  }, []);
 
   async function saveOrgName(e: React.FormEvent) {
     e.preventDefault();
@@ -116,19 +129,42 @@ export default function SettingsPage() {
         <CardHeader><h2 className="font-semibold text-ink">Integrations</h2></CardHeader>
         <CardBody className="space-y-3">
           {[
-            { name: "Email provider (SMTP / transactional)", status: "Not connected", env: "SMTP_HOST, SMTP_USER, SMTP_PASSWORD" },
-            { name: "WhatsApp Business Platform", status: "Not connected", env: "WHATSAPP_BUSINESS_TOKEN, WHATSAPP_PHONE_ID" },
-            { name: "File storage (for dispute attachments)", status: "Not connected", env: "BLOB_READ_WRITE_TOKEN (Vercel Blob)" },
-            { name: "Google Analytics 4 / GTM", status: "Not connected", env: "NEXT_PUBLIC_GA_MEASUREMENT_ID" },
-          ].map((i) => (
-            <div key={i.name} className="flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0">
-              <div>
-                <span className="text-sm text-ink">{i.name}</span>
-                <p className="text-xs text-ink-soft">Needs: {i.env}</p>
+            {
+              key: "email" as const,
+              name: "Email provider (Resend)",
+              env: "RESEND_API_KEY",
+              note: "Currently sends new-signup alerts to the owner. Not yet wired to automated invoice reminders.",
+            },
+            {
+              key: "whatsapp" as const,
+              name: "WhatsApp Business Platform",
+              env: "WHATSAPP_BUSINESS_TOKEN, WHATSAPP_PHONE_ID",
+              note: null,
+            },
+            {
+              key: "fileStorage" as const,
+              name: "File storage (invoice & dispute attachments)",
+              env: "BLOB_READ_WRITE_TOKEN (Vercel Blob)",
+              note: null,
+            },
+            {
+              key: "analytics" as const,
+              name: "Google Analytics 4 / GTM",
+              env: "NEXT_PUBLIC_GA_MEASUREMENT_ID",
+              note: null,
+            },
+          ].map((i) => {
+            const connected = integrations?.[i.key] ?? false;
+            return (
+              <div key={i.key} className="flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0">
+                <div>
+                  <span className="text-sm text-ink">{i.name}</span>
+                  <p className="text-xs text-ink-soft">{connected ? (i.note ?? "Connected.") : `Needs: ${i.env}`}</p>
+                </div>
+                <Badge tone={connected ? "success" : "neutral"}>{connected ? "Connected" : "Not connected"}</Badge>
               </div>
-              <Badge tone="neutral">{i.status}</Badge>
-            </div>
-          ))}
+            );
+          })}
         </CardBody>
       </Card>
 

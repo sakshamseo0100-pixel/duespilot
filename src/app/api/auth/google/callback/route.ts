@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { createSession } from "@/lib/auth";
 import { audit } from "@/lib/api-helpers";
 import { googleOAuthConfigured, exchangeCodeForProfile } from "@/lib/google-oauth";
+import { sendSignupAlert } from "@/lib/email";
 
 const STATE_COOKIE = "duespilot_google_state";
 
@@ -85,6 +86,13 @@ export async function GET(req: NextRequest) {
       });
 
       user = created;
+
+      void sendSignupAlert({
+        businessName: org.name,
+        ownerName: profile.name,
+        ownerEmail: profile.email,
+        via: "Google",
+      });
     }
   }
 

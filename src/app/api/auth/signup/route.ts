@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { hashPassword, createSession } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { audit } from "@/lib/api-helpers";
+import { sendSignupAlert } from "@/lib/email";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -97,6 +98,14 @@ export async function POST(req: NextRequest) {
   });
 
   await createSession(user.id);
+
+  // Fire-and-forget — never block or fail signup on an alert-email hiccup.
+  void sendSignupAlert({
+    businessName,
+    ownerName: name,
+    ownerEmail: email,
+    via: "Email/Password",
+  });
 
   return NextResponse.json(
     {
