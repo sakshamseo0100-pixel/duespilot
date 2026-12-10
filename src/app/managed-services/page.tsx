@@ -42,7 +42,7 @@ export default function ManagedServicesPage() {
     <>
       <Section className="bg-gradient-to-b from-teal-light/60 to-transparent pb-10 pt-16">
         <Container className="max-w-3xl text-center">
-          <Eyebrow tone="teal">Managed services</Eyebrow>
+          <Eyebrow tone="teal">Receivables Operations</Eyebrow>
           <h1 className="mt-5 text-4xl font-bold tracking-tight text-navy sm:text-5xl">
             Your Extended Receivables Operations Team
           </h1>
