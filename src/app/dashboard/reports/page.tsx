@@ -1,13 +1,56 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { Download, Loader2, Users, FileText, Wallet } from "lucide-react";
+import {
+  PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid,
+} from "recharts";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { formatINR, formatDate } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv";
-import { api, type InvoiceRow, type CustomerRow, type FollowUpRow, type DisputeRow } from "@/lib/api-client";
+import {
+  api,
+  type InvoiceRow, type CustomerRow, type FollowUpRow, type DisputeRow,
+  type MonthlyReport,
+} from "@/lib/api-client";
+
+function currentMonthValue() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function monthLabel(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+}
+
+function MiniStat({
+  icon: Icon, label, value, tone,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  tone: "navy" | "success" | "warning";
+}) {
+  const toneClasses: Record<string, string> = {
+    navy: "bg-blue-light text-blue",
+    success: "bg-green-50 text-success",
+    warning: "bg-amber-50 text-warning",
+  };
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-bg p-4">
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${toneClasses[tone]}`}>
+        <Icon className="h-4 w-4" />
+      </span>
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">{label}</p>
+        <p className="text-lg font-bold text-ink">{value}</p>
+      </div>
+    </div>
+  );
+}
 
 const STATUS_COLORS: Record<string, string> = {
   PAID: "#16a34a",
@@ -26,6 +69,10 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [nowMs] = useState(() => Date.now());
 
+  const [month, setMonth] = useState(currentMonthValue);
+  const [monthly, setMonthly] = useState<MonthlyReport | null>(null);
+  const [monthLoading, setMonthLoading] = useState(true);
+
   useEffect(() => {
     Promise.all([
       api.get<InvoiceRow[]>("/api/invoices"),
@@ -40,6 +87,14 @@ export default function ReportsPage() {
       setLoading(false);
     });
   }, []);
+
+  useEffect(() => {
+    setMonthLoading(true);
+    api.get<MonthlyReport>(`/api/reports/monthly?month=${month}`).then((r) => {
+      setMonthly(r);
+      setMonthLoading(false);
+    });
+  }, [month]);
 
   if (loading) return <Loader2 className="mx-auto mt-20 h-6 w-6 animate-spin text-ink-soft" />;
 
@@ -142,8 +197,72 @@ export default function ReportsPage() {
     },
   ];
 
+  const dayNum = (day: string) => Number(day.slice(8, 10));
+
   return (
     <div className="space-y-6">
+      <Card>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold text-ink">Monthly Activity</h2>
+          <input
+            type="month"
+            value={month}
+            max={currentMonthValue()}
+            onChange={(e) => e.target.value && setMonth(e.target.value)}
+            className="rounded-lg border border-border px-3 py-1.5 text-sm text-ink outline-none focus:border-blue"
+          />
+        </CardHeader>
+        <CardBody>
+          {monthLoading || !monthly ? (
+            <Loader2 className="mx-auto my-10 h-5 w-5 animate-spin text-ink-soft" />
+          ) : (
+            <div className="space-y-6">
+              <p className="text-xs text-ink-soft">{monthLabel(monthly.month)} &middot; read live from your own records</p>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <MiniStat icon={Users} tone="navy" label="New Customers" value={String(monthly.totals.newCustomers)} />
+                <MiniStat icon={FileText} tone="warning" label="Invoices Created" value={String(monthly.totals.invoicesCreated)} />
+                <MiniStat
+                  icon={Wallet}
+                  tone="success"
+                  label="Payments Received"
+                  value={`${formatINR(monthly.totals.paymentsReceivedAmount, { compact: true })} (${monthly.totals.paymentsReceivedCount})`}
+                />
+              </div>
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-soft">Customers & Invoices per Day</p>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={monthly.daily.map((d) => ({ ...d, dayNum: dayNum(d.day) }))}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="dayNum" fontSize={11} />
+                      <YAxis fontSize={11} allowDecimals={false} />
+                      <Tooltip labelFormatter={(d) => `Day ${d}`} />
+                      <Legend />
+                      <Bar dataKey="newCustomers" name="New Customers" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="invoicesCreated" name="Invoices Created" fill="#d97706" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-soft">Payments Received per Day</p>
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={monthly.daily.map((d) => ({ ...d, dayNum: dayNum(d.day) }))}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="dayNum" fontSize={11} />
+                      <YAxis fontSize={11} tickFormatter={(v) => formatINR(v, { compact: true })} />
+                      <Tooltip labelFormatter={(d) => `Day ${d}`} formatter={(v) => formatINR(Number(v))} />
+                      <Bar dataKey="paymentsReceivedAmount" name="Payments Received" fill="#16a34a" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader><h2 className="font-semibold text-ink">Invoice Status Breakdown</h2></CardHeader>

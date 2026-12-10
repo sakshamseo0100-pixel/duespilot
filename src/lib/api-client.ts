@@ -169,6 +169,25 @@ export type DisputeRow = {
   createdAt: string;
 };
 
+export type MonthlyReportDay = {
+  day: string;
+  newCustomers: number;
+  invoicesCreated: number;
+  paymentsReceivedCount: number;
+  paymentsReceivedAmount: number;
+};
+
+export type MonthlyReport = {
+  month: string;
+  daily: MonthlyReportDay[];
+  totals: {
+    newCustomers: number;
+    invoicesCreated: number;
+    paymentsReceivedCount: number;
+    paymentsReceivedAmount: number;
+  };
+};
+
 export type ReminderSettings = {
   remindersEmailEnabled: boolean;
   reminderUpcomingDays: number;
