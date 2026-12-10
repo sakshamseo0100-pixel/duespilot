@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Loader2, Users, FileText, Wallet, ShieldAlert, CheckCheck, BarChart3, LineChart as LineChartIcon } from "lucide-react";
+import {
+  Download, Loader2, Users, FileText, Wallet, ShieldAlert, CheckCheck, BarChart3,
+  LineChart as LineChartIcon, AlertTriangle, AlertCircle, Info, Lightbulb, TrendingUp,
+} from "lucide-react";
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend,
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid,
@@ -17,9 +20,14 @@ import {
 } from "@/lib/api-client";
 import { DateRangePicker } from "@/components/dashboard/DateRangePicker";
 import { MiniStat } from "@/components/dashboard/MiniStat";
+import { StatCard } from "@/components/dashboard/StatCard";
 import { MetricFilter, ALL_METRICS, type MetricKey } from "@/components/dashboard/MetricFilter";
 import { bucketActivity } from "@/lib/report-buckets";
 import { presetRange, toDateStr } from "@/lib/date-presets";
+import {
+  computeKpis, computeAgeing, computeRiskDistribution, computeConcentration,
+  generateAlerts, generateRecommendations,
+} from "@/lib/report-insights";
 
 const STATUS_COLORS: Record<string, string> = {
   PAID: "#16a34a",
@@ -29,6 +37,16 @@ const STATUS_COLORS: Record<string, string> = {
   DISPUTED: "#0f9d8a",
   CANCELLED: "#94a3b8",
 };
+
+const AGEING_COLORS: Record<string, string> = {
+  "Not Due": "#16a34a",
+  "0-15 days": "#2563eb",
+  "16-30 days": "#d97706",
+  "31-60 days": "#ea580c",
+  "60+ days": "#dc2626",
+};
+
+const RISK_COLORS: Record<string, string> = { LOW: "#16a34a", MEDIUM: "#d97706", HIGH: "#dc2626" };
 
 export default function ReportsPage() {
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
@@ -82,36 +100,45 @@ export default function ReportsPage() {
     }, {})
   ).map(([name, value]) => ({ name, value }));
 
-  const ageingRaw: Record<string, number> = {
-    "Not Due": 0, "0-15 days": 0, "16-30 days": 0, "31-60 days": 0, "60+ days": 0,
-  };
-  const now = nowMs;
-  for (const inv of invoices) {
-    if (inv.outstanding <= 0 || inv.status === "CANCELLED") continue;
-    const dueTime = new Date(inv.dueDate).getTime();
-    if (dueTime >= now) { ageingRaw["Not Due"] += inv.outstanding; continue; }
-    const overdueDays = Math.round((now - dueTime) / 86400000);
-    if (overdueDays <= 15) ageingRaw["0-15 days"] += inv.outstanding;
-    else if (overdueDays <= 30) ageingRaw["16-30 days"] += inv.outstanding;
-    else if (overdueDays <= 60) ageingRaw["31-60 days"] += inv.outstanding;
-    else ageingRaw["60+ days"] += inv.outstanding;
-  }
+  const ageing = computeAgeing(invoices, nowMs);
+  const ageingTotal = ageing.reduce((s, b) => s + b.amount, 0);
+  const over60 = ageing.find((b) => b.label === "60+ days")?.amount ?? 0;
+  const over60Pct = ageingTotal > 0 ? (over60 / ageingTotal) * 100 : 0;
+
+  const kpis = computeKpis(invoices, customers, disputes, nowMs);
+  const riskDistribution = computeRiskDistribution(customers);
+  const concentration = computeConcentration(customers);
+  const alerts = generateAlerts({ ageing, kpis, concentration, followUps, disputes, nowMs });
+  const recommendations = generateRecommendations({ ageing, customers, followUps, disputes, concentration, nowMs });
 
   const topOverdue = [...customers]
     .filter((c) => c.totalOverdue > 0)
     .sort((a, b) => b.totalOverdue - a.totalOverdue)
     .slice(0, 10);
 
+  const overdueInvoiceRows = invoices.filter((i) => i.status === "OVERDUE");
+  const paidInvoiceRows = invoices.filter((i) => i.allocated > 0);
+  const pendingFollowUpCount = followUps.filter((f) => ["PENDING", "SCHEDULED", "ESCALATED"].includes(f.status)).length;
+  const openDisputeRows = disputes.filter((d) => !["RESOLVED", "REJECTED"].includes(d.status));
+
   const reports = [
     {
       title: "Receivables Ageing Report",
       desc: "Outstanding amount grouped by ageing bucket.",
-      rows: Object.entries(ageingRaw).map(([Bucket, Amount]) => ({ Bucket, "Outstanding Amount": Amount })),
+      insight:
+        over60 > 0
+          ? `${over60Pct.toFixed(0)}% of receivables (${formatINR(over60, { compact: true })}) are 60+ days overdue.`
+          : "No receivables are 60+ days overdue right now.",
+      rows: ageing.map((b) => ({ Bucket: b.label, "Outstanding Amount": b.amount })),
       filename: "ageing-report.csv",
     },
     {
       title: "Customer Outstanding Report",
       desc: "Outstanding and overdue balance per customer.",
+      insight:
+        concentration.top.length > 0
+          ? `Top 5 customers make up ${concentration.top5Pct.toFixed(0)}% of total outstanding.`
+          : "No outstanding balances right now.",
       rows: customers.map((c) => ({
         Customer: c.businessName,
         City: c.city ?? "",
@@ -123,32 +150,34 @@ export default function ReportsPage() {
     {
       title: "Overdue Invoice Report",
       desc: "All invoices currently in overdue status.",
-      rows: invoices
-        .filter((i) => i.status === "OVERDUE")
-        .map((i) => ({
-          "Invoice #": i.invoiceNumber,
-          Customer: i.customerName,
-          "Due Date": i.dueDate.slice(0, 10),
-          Outstanding: i.outstanding,
-        })),
+      insight: `${overdueInvoiceRows.length} invoice${overdueInvoiceRows.length === 1 ? "" : "s"} overdue, totaling ${formatINR(
+        overdueInvoiceRows.reduce((s, i) => s + i.outstanding, 0),
+        { compact: true }
+      )}.`,
+      rows: overdueInvoiceRows.map((i) => ({
+        "Invoice #": i.invoiceNumber,
+        Customer: i.customerName,
+        "Due Date": i.dueDate.slice(0, 10),
+        Outstanding: i.outstanding,
+      })),
       filename: "overdue-invoice-report.csv",
     },
     {
       title: "Payment Tracking Report",
       desc: "Paid and partially paid invoices with amounts.",
-      rows: invoices
-        .filter((i) => i.allocated > 0)
-        .map((i) => ({
-          "Invoice #": i.invoiceNumber,
-          Customer: i.customerName,
-          "Amount Paid": i.allocated,
-          Status: i.status,
-        })),
+      insight: `${paidInvoiceRows.length} invoice${paidInvoiceRows.length === 1 ? "" : "s"} have received at least partial payment.`,
+      rows: paidInvoiceRows.map((i) => ({
+        "Invoice #": i.invoiceNumber,
+        Customer: i.customerName,
+        "Amount Paid": i.allocated,
+        Status: i.status,
+      })),
       filename: "payment-tracking-report.csv",
     },
     {
       title: "Follow-up Activity Report",
       desc: "All logged follow-up activity by customer and channel.",
+      insight: `${pendingFollowUpCount} follow-up${pendingFollowUpCount === 1 ? "" : "s"} still need action.`,
       rows: followUps.map((f) => ({
         Customer: f.customerName,
         Channel: f.channel,
@@ -160,6 +189,10 @@ export default function ReportsPage() {
     {
       title: "Dispute Report",
       desc: "All logged disputes with category and status.",
+      insight:
+        disputes.length > 0
+          ? `${openDisputeRows.length} of ${disputes.length} dispute${disputes.length === 1 ? "" : "s"} still open.`
+          : "No disputes logged yet.",
       rows: disputes.map((d) => ({
         "Invoice #": d.invoiceNumber,
         Customer: d.customerName,
@@ -173,6 +206,60 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <StatCard icon={Wallet} label="Total Outstanding" value={formatINR(kpis.totalOutstanding, { compact: true })} tone="navy" />
+        <StatCard icon={AlertTriangle} label="Total Overdue" value={formatINR(kpis.totalOverdue, { compact: true })} tone="error" />
+        <StatCard
+          icon={TrendingUp}
+          label="Collection Rate"
+          value={`${kpis.collectionRate.toFixed(0)}%`}
+          tone={kpis.collectionRate >= 80 ? "success" : kpis.collectionRate >= 50 ? "warning" : "error"}
+        />
+        <StatCard
+          icon={AlertCircle}
+          label="Avg. Days Overdue"
+          value={kpis.avgDaysOverdue > 0 ? `${kpis.avgDaysOverdue.toFixed(0)}d` : "—"}
+          tone={kpis.avgDaysOverdue >= 30 ? "error" : kpis.avgDaysOverdue > 0 ? "warning" : "success"}
+        />
+        <StatCard
+          icon={ShieldAlert}
+          label="High-Risk Customers"
+          value={String(kpis.highRiskCount)}
+          tone={kpis.highRiskCount > 0 ? "error" : "success"}
+        />
+        <StatCard
+          icon={FileText}
+          label="Open Disputes"
+          value={String(kpis.openDisputes)}
+          tone={kpis.openDisputes > 0 ? "warning" : "success"}
+        />
+      </div>
+
+      <Card>
+        <CardHeader><h2 className="font-semibold text-ink">Alerts</h2></CardHeader>
+        <CardBody className="space-y-2">
+          {alerts.map((a) => (
+            <div
+              key={a.id}
+              className={`flex items-start gap-2.5 rounded-lg border p-3 text-sm ${
+                a.severity === "error"
+                  ? "border-red-100 bg-red-50 text-error"
+                  : a.severity === "warning"
+                  ? "border-amber-100 bg-amber-50 text-warning"
+                  : "border-border bg-bg text-ink-soft"
+              }`}
+            >
+              {a.severity === "info" ? (
+                <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              ) : (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              )}
+              <span>{a.text}</span>
+            </div>
+          ))}
+        </CardBody>
+      </Card>
+
       <Card>
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -316,6 +403,92 @@ export default function ReportsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
+          <CardHeader><h2 className="font-semibold text-ink">Ageing Analysis</h2></CardHeader>
+          <CardBody>
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={ageing}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis tickFormatter={(v) => formatINR(v, { compact: true })} tick={{ fontSize: 11 }} width={60} />
+                <Tooltip formatter={(v) => formatINR(Number(v))} />
+                <Bar dataKey="amount" radius={[6, 6, 0, 0]} isAnimationActive={false}>
+                  {ageing.map((b) => (
+                    <Cell key={b.label} fill={AGEING_COLORS[b.label] ?? "#94a3b8"} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+            <p className="mt-3 rounded-lg bg-bg p-3 text-sm text-ink-soft">
+              {over60 > 0
+                ? <>Of {formatINR(ageingTotal, { compact: true })} in open receivables, <strong className="text-error">{over60Pct.toFixed(0)}%</strong> ({formatINR(over60, { compact: true })}) is sitting 60+ days overdue — the bucket least likely to be collected without direct follow-up.</>
+                : "No receivables are in the 60+ day bucket right now — ageing looks healthy."}
+            </p>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader><h2 className="font-semibold text-ink">Customer Risk &amp; Concentration</h2></CardHeader>
+          <CardBody className="space-y-5">
+            <div className="flex items-center gap-4">
+              <ResponsiveContainer width={140} height={140}>
+                <PieChart>
+                  <Pie data={riskDistribution} dataKey="count" nameKey="tier" innerRadius={38} outerRadius={60} paddingAngle={2} isAnimationActive={false}>
+                    {riskDistribution.map((r) => (
+                      <Cell key={r.tier} fill={RISK_COLORS[r.tier]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="flex-1 space-y-1.5">
+                {riskDistribution.map((r) => (
+                  <div key={r.tier} className="flex items-center justify-between text-sm">
+                    <span className="flex items-center gap-2 text-ink-soft">
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: RISK_COLORS[r.tier] }} />
+                      {r.tier.charAt(0) + r.tier.slice(1).toLowerCase()} risk
+                    </span>
+                    <span className="font-medium text-ink">{r.count}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {concentration.top.length > 0 && (
+              <div className="space-y-2 border-t border-border pt-3">
+                <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">Top 5 by outstanding</p>
+                {concentration.top.map((c) => (
+                  <div key={c.customerId} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs text-ink-soft">
+                      <span className="truncate text-ink">{c.name}</span>
+                      <span>{formatINR(c.amount, { compact: true })} &middot; {c.pct.toFixed(0)}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-bg">
+                      <div className="h-full rounded-full bg-blue" style={{ width: `${Math.min(c.pct, 100)}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader><h2 className="font-semibold text-ink">Recommended Actions</h2></CardHeader>
+        <CardBody className="space-y-2.5">
+          {recommendations.map((r, idx) => (
+            <div key={r.id} className="flex items-start gap-3 rounded-lg border border-border p-3 text-sm">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-light text-xs font-semibold text-blue">
+                {idx + 1}
+              </span>
+              <span className="text-ink">{r.text}</span>
+            </div>
+          ))}
+        </CardBody>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
           <CardHeader><h2 className="font-semibold text-ink">Invoice Status Breakdown</h2></CardHeader>
           <CardBody>
             <ResponsiveContainer width="100%" height={260}>
@@ -346,22 +519,28 @@ export default function ReportsPage() {
         </Card>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {reports.map((r) => (
-          <Card key={r.title} className="flex flex-col p-5">
-            <h3 className="font-semibold text-ink">{r.title}</h3>
-            <p className="mt-1 flex-1 text-xs text-ink-soft">{r.desc}</p>
-            <p className="mt-3 text-xs text-ink-soft">{r.rows.length} rows</p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-3"
-              onClick={() => downloadCsv(r.filename, r.rows as Record<string, string | number>[])}
-            >
-              <Download className="h-4 w-4" /> Export CSV
-            </Button>
-          </Card>
-        ))}
+      <div>
+        <h2 className="mb-3 flex items-center gap-2 font-semibold text-ink">
+          <Lightbulb className="h-4 w-4 text-ink-soft" /> Detailed Reports
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {reports.map((r) => (
+            <Card key={r.title} className="flex flex-col p-5">
+              <h3 className="font-semibold text-ink">{r.title}</h3>
+              <p className="mt-1 text-xs text-ink-soft">{r.desc}</p>
+              <p className="mt-3 flex-1 text-sm font-medium text-ink">{r.insight}</p>
+              <p className="mt-3 text-xs text-ink-soft">{r.rows.length} rows</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => downloadCsv(r.filename, r.rows as Record<string, string | number>[])}
+              >
+                <Download className="h-4 w-4" /> Export CSV
+              </Button>
+            </Card>
+          ))}
+        </div>
       </div>
       <p className="text-xs text-ink-soft">Reports generated: {formatDate(new Date().toISOString())} &middot; computed live from stored records.</p>
     </div>

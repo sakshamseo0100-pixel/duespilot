@@ -12,15 +12,19 @@ import { api, type FollowUpRow, type RangeReport } from "@/lib/api-client";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { DateRangePicker } from "@/components/dashboard/DateRangePicker";
 import { MiniStat } from "@/components/dashboard/MiniStat";
+import { StatCard } from "@/components/dashboard/StatCard";
 import { MetricFilter, ALL_METRICS, type MetricKey } from "@/components/dashboard/MetricFilter";
 import { bucketActivity } from "@/lib/report-buckets";
 import { presetRange, toDateStr } from "@/lib/date-presets";
+import { generateDashboardAlerts } from "@/lib/report-insights";
+import { AlertCircle, Info } from "lucide-react";
 
 type Summary = {
   totals: { totalOutstanding: number; overdueAmount: number; dueThisWeek: number; paidLast30Days: number };
   ageingBuckets: { label: string; amount: number }[];
   topOverdueCustomers: { customerId: string; name: string; amount: number }[];
   monthlyTrend: { month: string; invoiced: number; collected: number }[];
+  disputeSummary: { status: string; count: number }[];
 };
 
 type ActivityItem = { id: string; action: string; entityType: string; detail: string | null; createdAt: string };
@@ -28,8 +32,10 @@ type ActivityItem = { id: string; action: string; entityType: string; detail: st
 export default function OverviewPage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [openTasks, setOpenTasks] = useState<FollowUpRow[]>([]);
+  const [allFollowUps, setAllFollowUps] = useState<FollowUpRow[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [nowMs] = useState(() => Date.now());
 
   const [range, setRange] = useState(() => {
     const r = presetRange("last30");
@@ -48,6 +54,7 @@ export default function OverviewPage() {
     ]).then(([sum, followUps, team]) => {
       setSummary(sum);
       setOpenTasks(followUps.filter((f) => ["PENDING", "SCHEDULED", "ESCALATED"].includes(f.status)).slice(0, 6));
+      setAllFollowUps(followUps);
       setActivity(team.recentActivity.slice(0, 8));
       setLoading(false);
     });
@@ -64,6 +71,13 @@ export default function OverviewPage() {
   if (loading || !summary) return <Loader2 className="mx-auto mt-20 h-6 w-6 animate-spin text-ink-soft" />;
 
   const t = summary.totals;
+  const alerts = generateDashboardAlerts({
+    ageing: summary.ageingBuckets,
+    followUps: allFollowUps,
+    disputeStatusCounts: summary.disputeSummary,
+    nowMs,
+  });
+  const isHealthy = alerts.length === 1 && alerts[0].id === "healthy";
 
   return (
     <div className="space-y-6">
@@ -75,6 +89,36 @@ export default function OverviewPage() {
         <StatCard icon={CalendarClock} label="Due This Week" value={formatINR(t.dueThisWeek)} tone="warning" />
         <StatCard icon={TrendingUp} label="Payments Recorded (30d)" value={formatINR(t.paidLast30Days)} tone="success" />
       </div>
+
+      {!isHealthy && (
+        <Card>
+          <CardHeader className="flex items-center justify-between">
+            <h2 className="font-semibold text-ink">Alerts</h2>
+            <a href="/dashboard/reports" className="text-xs text-blue hover:underline">Full breakdown &rarr;</a>
+          </CardHeader>
+          <CardBody className="space-y-2">
+            {alerts.map((a) => (
+              <div
+                key={a.id}
+                className={`flex items-start gap-2.5 rounded-lg border p-3 text-sm ${
+                  a.severity === "error"
+                    ? "border-red-100 bg-red-50 text-error"
+                    : a.severity === "warning"
+                    ? "border-amber-100 bg-amber-50 text-warning"
+                    : "border-border bg-bg text-ink-soft"
+                }`}
+              >
+                {a.severity === "info" ? (
+                  <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                )}
+                <span>{a.text}</span>
+              </div>
+            ))}
+          </CardBody>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="space-y-3">
@@ -271,32 +315,5 @@ export default function OverviewPage() {
         </CardBody>
       </Card>
     </div>
-  );
-}
-
-function StatCard({
-  icon: Icon, label, value, tone,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-  tone: "navy" | "error" | "warning" | "success";
-}) {
-  const toneClasses: Record<string, string> = {
-    navy: "bg-blue-light text-blue",
-    error: "bg-red-50 text-error",
-    warning: "bg-amber-50 text-warning",
-    success: "bg-green-50 text-success",
-  };
-  return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">{label}</p>
-        <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${toneClasses[tone]}`}>
-          <Icon className="h-4 w-4" />
-        </span>
-      </div>
-      <p className="mt-2 text-2xl font-bold text-ink">{value}</p>
-    </Card>
   );
 }
