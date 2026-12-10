@@ -11,9 +11,12 @@ import { buildReminderEmail } from "@/lib/reminder-engine";
 // triggered from the Collections Worklist, independent of the daily
 // milestone-based cron (src/lib/reminder-engine.ts). Logged with type
 // MANUAL so it never interferes with the cron's once-per-milestone
-// idempotency check, and always attempted regardless of whether the
-// organization has automated reminders enabled or disabled — this is an
-// explicit action by a team member, not the automation.
+// idempotency check.
+//
+// Still respects the organization's remindersEmailEnabled toggle: if an
+// owner has turned reminders off (e.g. because the data in the system
+// isn't real customers yet), a manual button in the UI must not be a
+// backdoor around that — it fails the same way the daily sweep would.
 export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
@@ -32,10 +35,16 @@ export async function POST(req: NextRequest) {
     if (!customer) return NextResponse.json({ error: "Customer not found" }, { status: 404 });
 
     const [org] = await db
-      .select({ name: organizations.name })
+      .select({ name: organizations.name, remindersEmailEnabled: organizations.remindersEmailEnabled })
       .from(organizations)
       .where(eq(organizations.id, user.organizationId))
       .limit(1);
+    if (org && !org.remindersEmailEnabled) {
+      return NextResponse.json(
+        { ok: false, error: "Email reminders are turned off for this organization (see Dashboard → Reminders)." },
+        { status: 409 }
+      );
+    }
 
     // Pick the single most urgent open invoice: the most-overdue one if any
     // are overdue, otherwise the soonest-due one.

@@ -7,7 +7,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge, InvoiceStatusBadge, type InvoiceEffectiveStatus } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatINR, formatDate } from "@/lib/utils";
-import { api, ApiError, type RiskTier, type RiskBreakdown } from "@/lib/api-client";
+import { api, ApiError, type RiskTier, type RiskBreakdown, type ReminderSettings } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { notFound } from "next/navigation";
 
@@ -51,6 +51,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
   const [savingLimit, setSavingLimit] = useState(false);
   const [sendingReminder, setSendingReminder] = useState(false);
   const [reminderResult, setReminderResult] = useState<string | null>(null);
+  const [remindersEnabled, setRemindersEnabled] = useState<boolean | null>(null);
 
   function load() {
     api
@@ -58,6 +59,10 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
       .then((c) => { setCustomer(c); setCreditLimitInput(c.creditLimit != null ? String(c.creditLimit) : ""); })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load customer."))
       .finally(() => setLoading(false));
+    api
+      .get<ReminderSettings>("/api/org/reminder-settings")
+      .then((s) => setRemindersEnabled(s.remindersEmailEnabled))
+      .catch(() => setRemindersEnabled(null));
   }
   useEffect(load, [id]);
 
@@ -192,9 +197,18 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
             </dl>
             {canManage && (
               <div className="pt-2">
-                <Button size="sm" variant="outline" onClick={sendReminderNow} disabled={sendingReminder}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={sendReminderNow}
+                  disabled={sendingReminder || remindersEnabled === false}
+                  title={remindersEnabled === false ? "Reminders are turned off for this organization — see Dashboard → Reminders" : undefined}
+                >
                   {sendingReminder ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send reminder now"}
                 </Button>
+                {remindersEnabled === false && (
+                  <p className="mt-1.5 text-xs text-warning">Reminders are turned off for this organization.</p>
+                )}
                 {reminderResult && <p className="mt-1.5 text-xs text-ink-soft">{reminderResult}</p>}
               </div>
             )}

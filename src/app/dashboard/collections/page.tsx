@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2, Phone, Mail } from "lucide-react";
+import { Loader2, Phone, Mail, AlertTriangle } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatINR } from "@/lib/utils";
-import { api, ApiError, type WorklistRow, type RiskTier } from "@/lib/api-client";
+import { api, ApiError, type WorklistRow, type RiskTier, type ReminderSettings } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
 
 const RISK_TONE: Record<RiskTier, "success" | "warning" | "error"> = {
@@ -26,10 +26,15 @@ export default function CollectionsWorklistPage() {
   const [tier, setTier] = useState<(typeof TIER_FILTERS)[number]>("All");
   const [sendingFor, setSendingFor] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, string>>({});
+  const [remindersEnabled, setRemindersEnabled] = useState<boolean | null>(null);
 
   function load() {
     setLoading(true);
     api.get<WorklistRow[]>("/api/collections/worklist").then(setRows).finally(() => setLoading(false));
+    api
+      .get<ReminderSettings>("/api/org/reminder-settings")
+      .then((s) => setRemindersEnabled(s.remindersEmailEnabled))
+      .catch(() => setRemindersEnabled(null));
   }
   useEffect(load, []);
 
@@ -57,6 +62,17 @@ export default function CollectionsWorklistPage() {
           Every customer with money outstanding, ranked by a rule-based risk score (not AI — see each row&rsquo;s
           breakdown) so the riskiest accounts surface first, not just the oldest invoice.
         </p>
+        {remindersEnabled === false && (
+          <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-warning">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Email reminders are turned off for this organization, so &ldquo;Send reminder now&rdquo; won&rsquo;t send
+              anything right now either. Turn them on in{" "}
+              <Link href="/dashboard/reminders" className="font-medium underline">Dashboard &rarr; Reminders</Link>{" "}
+              once you have real customer data.
+            </span>
+          </div>
+        )}
       </Card>
 
       <Card className="flex flex-wrap items-center gap-2 p-4">
@@ -98,7 +114,14 @@ export default function CollectionsWorklistPage() {
                 <p className="text-xs text-ink-soft">Outstanding</p>
                 <p className="text-lg font-bold text-ink">{formatINR(w.totalOutstanding)}</p>
                 {canWrite && w.email && (
-                  <Button size="sm" variant="outline" className="mt-2" onClick={() => sendNow(w.customerId)} disabled={sendingFor === w.customerId}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-2"
+                    onClick={() => sendNow(w.customerId)}
+                    disabled={sendingFor === w.customerId || remindersEnabled === false}
+                    title={remindersEnabled === false ? "Reminders are turned off for this organization" : undefined}
+                  >
                     {sendingFor === w.customerId ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send reminder now"}
                   </Button>
                 )}
