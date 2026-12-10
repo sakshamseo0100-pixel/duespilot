@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Loader2, Users, FileText, Wallet, ShieldAlert, CheckCheck } from "lucide-react";
+import { Download, Loader2, Users, FileText, Wallet, ShieldAlert, CheckCheck, BarChart3, LineChart as LineChartIcon } from "lucide-react";
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend,
-  BarChart, Bar, XAxis, YAxis, CartesianGrid,
+  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid,
 } from "recharts";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -45,6 +45,7 @@ export default function ReportsPage() {
   const [activity, setActivity] = useState<RangeReport | null>(null);
   const [activityLoading, setActivityLoading] = useState(true);
   const [metrics, setMetrics] = useState<Set<MetricKey>>(new Set(ALL_METRICS));
+  const [chartType, setChartType] = useState<"bar" | "line">("bar");
 
   useEffect(() => {
     Promise.all([
@@ -176,7 +177,29 @@ export default function ReportsPage() {
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-semibold text-ink">Business Activity</h2>
-            <DateRangePicker start={range.start} end={range.end} onChange={(start, end) => setRange({ start, end })} />
+            <div className="flex items-center gap-2">
+              <div className="flex items-center rounded-lg border border-border p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setChartType("bar")}
+                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                    chartType === "bar" ? "bg-blue text-white" : "text-ink-soft hover:bg-bg"
+                  }`}
+                >
+                  <BarChart3 className="h-3.5 w-3.5" /> Bar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartType("line")}
+                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+                    chartType === "line" ? "bg-blue text-white" : "text-ink-soft hover:bg-bg"
+                  }`}
+                >
+                  <LineChartIcon className="h-3.5 w-3.5" /> Line
+                </button>
+              </div>
+              <DateRangePicker start={range.start} end={range.end} onChange={(start, end) => setRange({ start, end })} />
+            </div>
           </div>
           <MetricFilter selected={metrics} onChange={setMetrics} />
         </CardHeader>
@@ -217,25 +240,47 @@ export default function ReportsPage() {
                   <div>
                     <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-soft">Activity Counts</p>
                     <ResponsiveContainer width="100%" height={220}>
-                      <BarChart data={bucketActivity(activity.daily)}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
-                        <YAxis fontSize={11} allowDecimals={false} />
-                        <Tooltip />
-                        <Legend />
-                        {metrics.has("newCustomers") && (
-                          <Bar dataKey="newCustomers" name="New Customers" fill="#2563eb" radius={[3, 3, 0, 0]} />
-                        )}
-                        {metrics.has("invoicesCreated") && (
-                          <Bar dataKey="invoicesCreated" name="Invoices Created" fill="#d97706" radius={[3, 3, 0, 0]} />
-                        )}
-                        {metrics.has("disputesRaised") && (
-                          <Bar dataKey="disputesRaised" name="Disputes Raised" fill="#dc2626" radius={[3, 3, 0, 0]} />
-                        )}
-                        {metrics.has("reconciliations") && (
-                          <Bar dataKey="reconciliationsCount" name="Reconciliations" fill="#0891b2" radius={[3, 3, 0, 0]} />
-                        )}
-                      </BarChart>
+                      {chartType === "line" ? (
+                        <LineChart data={bucketActivity(activity.daily)}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
+                          <YAxis fontSize={11} allowDecimals={false} />
+                          <Tooltip />
+                          <Legend />
+                          {metrics.has("newCustomers") && (
+                            <Line type="monotone" dataKey="newCustomers" name="New Customers" stroke="#2563eb" strokeWidth={2} dot={false} />
+                          )}
+                          {metrics.has("invoicesCreated") && (
+                            <Line type="monotone" dataKey="invoicesCreated" name="Invoices Created" stroke="#d97706" strokeWidth={2} dot={false} />
+                          )}
+                          {metrics.has("disputesRaised") && (
+                            <Line type="monotone" dataKey="disputesRaised" name="Disputes Raised" stroke="#dc2626" strokeWidth={2} dot={false} />
+                          )}
+                          {metrics.has("reconciliations") && (
+                            <Line type="monotone" dataKey="reconciliationsCount" name="Reconciliations" stroke="#0891b2" strokeWidth={2} dot={false} />
+                          )}
+                        </LineChart>
+                      ) : (
+                        <BarChart data={bucketActivity(activity.daily)}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
+                          <YAxis fontSize={11} allowDecimals={false} />
+                          <Tooltip />
+                          <Legend />
+                          {metrics.has("newCustomers") && (
+                            <Bar dataKey="newCustomers" name="New Customers" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                          )}
+                          {metrics.has("invoicesCreated") && (
+                            <Bar dataKey="invoicesCreated" name="Invoices Created" fill="#d97706" radius={[3, 3, 0, 0]} />
+                          )}
+                          {metrics.has("disputesRaised") && (
+                            <Bar dataKey="disputesRaised" name="Disputes Raised" fill="#dc2626" radius={[3, 3, 0, 0]} />
+                          )}
+                          {metrics.has("reconciliations") && (
+                            <Bar dataKey="reconciliationsCount" name="Reconciliations" fill="#0891b2" radius={[3, 3, 0, 0]} />
+                          )}
+                        </BarChart>
+                      )}
                     </ResponsiveContainer>
                   </div>
                 )}
@@ -243,13 +288,23 @@ export default function ReportsPage() {
                   <div>
                     <p className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-soft">Payments Received</p>
                     <ResponsiveContainer width="100%" height={220}>
-                      <BarChart data={bucketActivity(activity.daily)}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
-                        <YAxis fontSize={11} tickFormatter={(v) => formatINR(v, { compact: true })} />
-                        <Tooltip formatter={(v) => formatINR(Number(v))} />
-                        <Bar dataKey="paymentsReceivedAmount" name="Payments Received" fill="#16a34a" radius={[3, 3, 0, 0]} />
-                      </BarChart>
+                      {chartType === "line" ? (
+                        <LineChart data={bucketActivity(activity.daily)}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
+                          <YAxis fontSize={11} tickFormatter={(v) => formatINR(v, { compact: true })} />
+                          <Tooltip formatter={(v) => formatINR(Number(v))} />
+                          <Line type="monotone" dataKey="paymentsReceivedAmount" name="Payments Received" stroke="#16a34a" strokeWidth={2} dot={false} />
+                        </LineChart>
+                      ) : (
+                        <BarChart data={bucketActivity(activity.daily)}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                          <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
+                          <YAxis fontSize={11} tickFormatter={(v) => formatINR(v, { compact: true })} />
+                          <Tooltip formatter={(v) => formatINR(Number(v))} />
+                          <Bar dataKey="paymentsReceivedAmount" name="Payments Received" fill="#16a34a" radius={[3, 3, 0, 0]} />
+                        </BarChart>
+                      )}
                     </ResponsiveContainer>
                   </div>
                 )}
