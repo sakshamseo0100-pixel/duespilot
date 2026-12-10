@@ -1,14 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { Sparkles } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { formatINR } from "@/lib/utils";
-import { api } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
-
-type Summary = { totals: { totalOutstanding: number; overdueAmount: number } };
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -17,52 +13,75 @@ function greeting(): string {
   return "Good evening";
 }
 
+// Original, in-house lines — not quotes from any real person or published
+// work. One is picked per calendar day, so it reads as a deliberate "thought
+// for today" rather than random noise.
+const THOUGHTS = [
+  "Small, steady steps build bigger businesses than big, rare leaps.",
+  "A calm mind makes clearer decisions than a rushed one ever could.",
+  "Every invoice you send is proof that you built something worth paying for.",
+  "Progress rarely feels dramatic while it's happening — look back and you'll see how far you've come.",
+  "The best time to tidy things up is before they pile up, not after.",
+  "Consistency is a quiet kind of discipline, and it compounds.",
+  "Today doesn't have to be perfect — it just has to move things forward.",
+  "Good systems do the remembering so you don't have to.",
+  "A business runs smoother when its numbers are honest with it.",
+  "Clarity today saves cleanup tomorrow.",
+  "You don't need a perfect plan — you need a good enough one you'll actually follow.",
+  "Momentum is built one finished task at a time.",
+  "Take care of the details, and the bigger picture tends to take care of itself.",
+  "A short pause to plan is rarely wasted time.",
+  "The work you do quietly and consistently is usually the work that matters most.",
+];
+
+function thoughtOfTheDay(): string {
+  const dayOfYear = Math.floor(
+    (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000
+  );
+  return THOUGHTS[dayOfYear % THOUGHTS.length];
+}
+
 // Shown once per browser session (not on every dashboard page nav, and not
-// again until the next fresh login) so it's a greeting, not a nag. Carries
-// one real, live number — never just decorative chrome.
+// again until the next fresh login) — a warm greeting, not a nag.
 export function WelcomePopup() {
   const session = useSession();
   const [open, setOpen] = useState(false);
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const [thought, setThought] = useState("");
 
   useEffect(() => {
     const key = `duespilot_welcome_shown_${session.id}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
+    setThought(thoughtOfTheDay());
     setOpen(true);
-    api.get<Summary>("/api/reports/summary").then(setSummary).catch(() => setSummary(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const firstName = session.name.split(" ")[0];
-  const overdue = summary?.totals.overdueAmount ?? 0;
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)} title={`${greeting()}, ${firstName}`}>
-      <div className="space-y-4">
-        <p className="text-sm text-ink-soft">Welcome back to {session.organizationName} on DuesPilot.</p>
-
-        {summary && overdue > 0.01 && (
-          <div className="rounded-lg bg-red-50 p-4">
-            <p className="text-sm text-ink">
-              You have <span className="font-semibold text-error">{formatINR(overdue)}</span> overdue right now.
-            </p>
-            <Link
-              href="/dashboard/collections"
-              onClick={() => setOpen(false)}
-              className="mt-2 inline-block text-sm font-medium text-blue hover:underline"
-            >
-              Open the Collections Worklist &rarr;
-            </Link>
+    <Modal open={open} onClose={() => setOpen(false)} title="">
+      <div className="-m-5 overflow-hidden rounded-2xl">
+        <div className="bg-gradient-to-br from-blue to-indigo-600 px-6 pb-8 pt-7 text-center text-white">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/15">
+            <Sparkles className="h-6 w-6" />
           </div>
-        )}
-        {summary && overdue <= 0.01 && (
-          <div className="rounded-lg bg-green-50 p-4">
-            <p className="text-sm text-ink">Nothing overdue right now &mdash; you&rsquo;re all caught up.</p>
-          </div>
-        )}
+          <h3 className="mt-3 text-xl font-semibold">
+            {greeting()}, {firstName}
+          </h3>
+          <p className="mt-1 text-sm text-white/80">Great to see you at {session.organizationName}.</p>
+        </div>
 
-        <Button className="w-full" onClick={() => setOpen(false)}>Let&rsquo;s go</Button>
+        <div className="space-y-5 px-6 py-6">
+          <div className="rounded-xl bg-bg p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">Thought for today</p>
+            <p className="mt-2 text-sm italic leading-relaxed text-ink">&ldquo;{thought}&rdquo;</p>
+          </div>
+
+          <Button className="w-full" onClick={() => setOpen(false)}>
+            Let&rsquo;s make today count
+          </Button>
+        </div>
       </div>
     </Modal>
   );
