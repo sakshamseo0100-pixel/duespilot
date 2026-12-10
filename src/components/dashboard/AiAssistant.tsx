@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { Bot, Send, Sparkles, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,7 @@ const SUGGESTED_QUERIES = [
   "What's overdue the longest?",
 ];
 
-type Message = { role: "user" | "assistant" | "error"; text: string };
+type Message = { role: "user" | "assistant" | "error"; text: string; upgrade?: boolean };
 
 // A right-hand "Ask AI" panel: real questions, answered by actually reading
 // this org's own invoices and follow-ups and handing that (and only that)
@@ -39,7 +40,9 @@ export function AiAssistant() {
     } catch (err) {
       const text =
         err instanceof ApiError ? err.message : "Something went wrong answering that — try again.";
-      setMessages((m) => [...m, { role: "error", text }]);
+      const code = err instanceof ApiError ? (err.body?.code as string | undefined) : undefined;
+      const upgrade = code === "AI_NOT_ON_PLAN" || code === "AI_ALLOWANCE_EXCEEDED";
+      setMessages((m) => [...m, { role: "error", text, upgrade }]);
     } finally {
       setLoading(false);
       requestAnimationFrame(() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }));
@@ -113,6 +116,11 @@ export function AiAssistant() {
               )}
             >
               {m.text}
+              {m.upgrade && (
+                <Link href="/dashboard/billing" className="mt-2 block text-xs font-semibold text-blue hover:underline">
+                  Upgrade Plan →
+                </Link>
+              )}
             </div>
           ))}
 

@@ -3,10 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/db";
-import { organizations, users, customers, invoices } from "@/db/schema";
+import { organizations, users, customers, invoices, organizationSubscriptions } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { LeadsTable } from "@/components/platform/LeadsTable";
+import { OrgPlanEditor } from "@/components/platform/OrgPlanEditor";
+import type { PlanKey } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Platform",
@@ -42,6 +44,9 @@ export default async function PlatformPage() {
     .where(eq(users.role, "OWNER"));
   const ownerByOrg = new Map(owners.map((o) => [o.organizationId, o]));
 
+  const subs = await db.select().from(organizationSubscriptions);
+  const subByOrg = new Map(subs.map((s) => [s.organizationId, s]));
+
   const signupCount = rows.filter((r) => r.source === "SIGNUP").length;
 
   return (
@@ -76,11 +81,13 @@ export default async function PlatformPage() {
                 <th className="px-4 py-3 text-right">Users</th>
                 <th className="px-4 py-3 text-right">Customers</th>
                 <th className="px-4 py-3 text-right">Invoices</th>
+                <th className="px-4 py-3 text-right">Plan</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((org) => {
                 const owner = ownerByOrg.get(org.id);
+                const sub = subByOrg.get(org.id);
                 return (
                   <tr key={org.id} className="border-b border-border last:border-0">
                     <td className="px-4 py-3 font-medium text-ink">{org.name}</td>
@@ -115,6 +122,15 @@ export default async function PlatformPage() {
                     <td className="px-4 py-3 text-right text-ink">{org.userCount}</td>
                     <td className="px-4 py-3 text-right text-ink">{org.customerCount}</td>
                     <td className="px-4 py-3 text-right text-ink">{org.invoiceCount}</td>
+                    <td className="px-4 py-3 text-right">
+                      <OrgPlanEditor
+                        organizationId={org.id}
+                        initialPlan={(sub?.planKey ?? "FREE") as PlanKey}
+                        initialCustomerLimit={sub?.customCustomerLimit ?? null}
+                        initialInvoiceLimit={sub?.customInvoiceLimit ?? null}
+                        initialAiAllowance={sub?.customAiMonthlyAllowance ?? null}
+                      />
+                    </td>
                   </tr>
                 );
               })}

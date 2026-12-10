@@ -86,6 +86,14 @@ export const disputeStatusEnum = pgEnum("dispute_status", [
   "REJECTED",
 ]);
 
+export const planKeyEnum = pgEnum("plan_key", ["FREE", "STARTER", "GROWTH", "CUSTOM"]);
+
+export const subscriptionStatusEnum = pgEnum("subscription_status", [
+  "ACTIVE",
+  "PAST_DUE",
+  "CANCELLED",
+]);
+
 export const reminderTypeEnum = pgEnum("reminder_type", ["UPCOMING", "OVERDUE", "MANUAL"]);
 
 export const reminderStatusEnum = pgEnum("reminder_status", [
@@ -485,6 +493,107 @@ export const customerNotes = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [index("customer_notes_org_customer_idx").on(t.organizationId, t.customerId)]
+);
+
+// ---------------------------------------------------------------------------
+// Subscriptions, plan limits & billing
+//
+// Limits/feature catalog for FREE/STARTER/GROWTH live in code
+// (src/lib/plans.ts), not in a DB table — there's nothing an organization
+// can self-configure about them. CUSTOM is the exception: its limits are
+// negotiated per organization, so they're stored directly on that org's row
+// here (customCustomerLimit etc.) rather than in a shared catalog.
+//
+// There's no payment-gateway integration yet (see docs/DEPLOYMENT.md) — an
+// organization only ever reaches STARTER/GROWTH/CUSTOM here because a
+// DuesPilot platform admin set it after confirming payment out of band
+// (/dashboard/platform). Nothing in this app ever flips an org onto a paid
+// plan just because someone clicked "Upgrade".
+// ---------------------------------------------------------------------------
+
+export const organizationSubscriptions = pgTable(
+  "organization_subscriptions",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .unique()
+      .references(() => organizations.id),
+    planKey: planKeyEnum("plan_key").notNull().default("FREE"),
+    status: subscriptionStatusEnum("status").notNull().default("ACTIVE"),
+    // Only meaningful when planKey = CUSTOM. Null on every other plan —
+    // limits for FREE/STARTER/GROWTH come from the plans.ts catalog instead.
+    customCustomerLimit: integer("custom_customer_limit"),
+    customInvoiceLimit: integer("custom_invoice_limit"),
+    customAiMonthlyAllowance: integer("custom_ai_monthly_allowance"),
+    // Set once a real payment provider is wired up and a paying cycle is
+    // active. Null for FREE orgs and for any org not yet on a verified
+    // billing cycle — the billing page shows "—" rather than a fake date.
+    currentPeriodStart: timestamp("current_period_start"),
+    currentPeriodEnd: timestamp("current_period_end"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  }
+);
+
+// One row per AI question actually answered, used purely to compute "how
+// many AI requests has this org used this calendar month" against its
+// plan's allowance. A question that was blocked (no access / over
+// allowance) is never logged here — only real, answered usage counts.
+export const aiUsageLog = pgTable(
+  "ai_usage_log",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id").references(() => users.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("ai_usage_log_org_created_idx").on(t.organizationId, t.createdAt)]
+);
+
+// Append-only audit trail of plan changes — separate from the general
+// audit_logs table so the billing page can show a clean "plan history"
+// without filtering out unrelated activity.
+export const subscriptionEvents = pgTable(
+  "subscription_events",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    eventType: text("event_type").notNull(), // SIGNUP_FREE | UPGRADE | DOWNGRADE | CUSTOM_CONFIGURED | CANCELLED
+    fromPlanKey: planKeyEnum("from_plan_key"),
+    toPlanKey: planKeyEnum("to_plan_key").notNull(),
+    actorUserId: text("actor_user_id").references(() => users.id),
+    detail: text("detail"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("subscription_events_org_idx").on(t.organizationId)]
+);
+
+// Real subscription-billing receipts only — populated by a payment
+// provider's webhook once one is wired up. Stays empty for every
+// organization until real money has actually moved; the billing page shows
+// an honest empty state rather than fabricated invoices.
+export const billingInvoices = pgTable(
+  "billing_invoices",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    planKey: planKeyEnum("plan_key").notNull(),
+    amountInr: doublePrecision("amount_inr").notNull(),
+    provider: text("provider").notNull(), // e.g. 'RAZORPAY' once wired up
+    providerPaymentId: text("provider_payment_id"),
+    status: text("status").notNull(), // PAID | FAILED | REFUNDED
+    periodStart: timestamp("period_start"),
+    periodEnd: timestamp("period_end"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("billing_invoices_org_idx").on(t.organizationId)]
 );
 
 // ---------------------------------------------------------------------------

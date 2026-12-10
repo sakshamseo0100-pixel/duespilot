@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { formatINR } from "@/lib/utils";
 import { api, ApiError, type CustomerRow, type RiskTier } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
+import { LimitReachedModal, isLimitOrAiError } from "@/components/dashboard/LimitReachedModal";
 
 const RISK_TONE: Record<RiskTier, "success" | "warning" | "error"> = {
   LOW: "success",
@@ -126,6 +127,7 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [limitError, setLimitError] = useState<ApiError | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -145,7 +147,10 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
       onClose();
       onDone();
     } catch (err) {
-      if (err instanceof ApiError) { setError(err.message); setFieldErrors(err.fields ?? {}); }
+      if (isLimitOrAiError(err)) {
+        onClose();
+        setLimitError(err);
+      } else if (err instanceof ApiError) { setError(err.message); setFieldErrors(err.fields ?? {}); }
       else setError("Could not create customer.");
     } finally {
       setSubmitting(false);
@@ -153,6 +158,8 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
   }
 
   return (
+    <>
+    <LimitReachedModal error={limitError} onClose={() => setLimitError(null)} />
     <Modal open={open} onClose={onClose} title="Add Customer">
       <form className="space-y-4" onSubmit={submit}>
         <label className="block text-sm">
@@ -211,5 +218,6 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
         </Button>
       </form>
     </Modal>
+    </>
   );
 }

@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/Modal";
 import { formatINR, formatDate } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv";
 import { api, ApiError, type InvoiceRow, type CustomerRow, type InvoiceAttachment } from "@/lib/api-client";
+import { LimitReachedModal, isLimitOrAiError } from "@/components/dashboard/LimitReachedModal";
 import { useSession } from "@/components/dashboard/SessionContext";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -571,6 +572,7 @@ function AddInvoiceModal({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [limitError, setLimitError] = useState<ApiError | null>(null);
 
   const effectiveCustomerId = customerId || customers[0]?.id || "";
   const hasCustomers = customers.length > 0;
@@ -618,7 +620,10 @@ function AddInvoiceModal({
       onClose();
       onDone();
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (isLimitOrAiError(err)) {
+        onClose();
+        setLimitError(err);
+      } else if (err instanceof ApiError) {
         setError(err.message);
         setFieldErrors(err.fields ?? {});
       } else {
@@ -630,6 +635,8 @@ function AddInvoiceModal({
   }
 
   return (
+    <>
+    <LimitReachedModal error={limitError} onClose={() => setLimitError(null)} />
     <Modal open={open} onClose={onClose} title="Add Invoice">
       {!hasCustomers ? (
         <div className="space-y-4 text-sm">
@@ -729,5 +736,6 @@ function AddInvoiceModal({
       </form>
       )}
     </Modal>
+    </>
   );
 }

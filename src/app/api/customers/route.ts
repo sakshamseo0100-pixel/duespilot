@@ -5,6 +5,7 @@ import { and, eq, sql, ilike, or } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
+import { assertWithinLimit } from "@/lib/subscription";
 
 export async function GET(req: NextRequest) {
   try {
@@ -100,6 +101,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_WRITE);
+    await assertWithinLimit(user.organizationId, "customers");
 
     const body = await req.json();
     const fields: Record<string, string> = {};

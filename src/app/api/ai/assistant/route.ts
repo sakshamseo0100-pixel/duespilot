@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-helpers";
 import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
 import { askAi, AiNotConfiguredError } from "@/lib/ai-gateway";
+import { requireAiAccess, recordAiUsage, AiAccessError } from "@/lib/subscription";
 
 const TIER_ORDER: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
     }
 
     const orgId = user.organizationId;
+    await requireAiAccess(orgId);
 
     // --- Dues digest: every customer with outstanding money, risk-ranked ---
     const custRows = await db
@@ -117,6 +119,7 @@ export async function POST(req: Request) {
     ].join("\n");
 
     const answer = await askAi(systemPrompt, question);
+    await recordAiUsage(orgId, user.id);
     return NextResponse.json({ answer });
   } catch (err) {
     if (err instanceof AiNotConfiguredError) {
@@ -124,6 +127,9 @@ export async function POST(req: Request) {
         { error: "The AI assistant isn't set up yet — ask your admin to add the AI Gateway key." },
         { status: 503 }
       );
+    }
+    if (err instanceof AiAccessError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 403 });
     }
     return errorResponse(err);
   }

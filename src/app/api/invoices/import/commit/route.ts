@@ -4,6 +4,7 @@ import { invoices, customers } from "@/db/schema";
 import { and, eq, ilike, sql } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, audit } from "@/lib/api-helpers";
+import { getOrgSubscription } from "@/lib/subscription";
 
 type ImportRow = {
   rowNumber: number;
@@ -52,6 +53,17 @@ export async function POST(req: NextRequest) {
     // Cache resolved/created customers by normalized name within this run.
     const customerCache = new Map<string, string>();
 
+    // Plan-limit enforcement for the whole batch. Read current usage once
+    // (this request is processed serially, so no other write can race it),
+    // then track running counts locally as rows are imported rather than
+    // re-querying the DB per row — a 5,000-row import doing that would be
+    // far too slow. Rows that would push past the limit are skipped with a
+    // clear reason rather than failing the entire import.
+    const sub = await getOrgSubscription(user.organizationId);
+    let customerCount = sub.usage.customers;
+    let invoiceCount = sub.usage.activeInvoices;
+    const { customerLimit, invoiceLimit } = sub.limits;
+
     for (const row of rows) {
       const rowNumber = row.rowNumber;
       const fieldErrors: string[] = [];
@@ -98,6 +110,15 @@ export async function POST(req: NextRequest) {
             });
             continue;
           }
+          if (customerCount >= customerLimit) {
+            results.push({
+              rowNumber,
+              status: "skipped",
+              error: `Plan limit reached: your plan allows up to ${customerLimit} customers. Upgrade to import more.`,
+              invoiceNumber,
+            });
+            continue;
+          }
           const countRows = await db
             .select({ count: sql<number>`COUNT(*)` })
             .from(customers)
@@ -114,6 +135,7 @@ export async function POST(req: NextRequest) {
             })
             .returning();
           customerId = created.id;
+          customerCount += 1;
         }
         customerCache.set(cacheKey, customerId);
       }
@@ -150,6 +172,16 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
+      if (invoiceCount >= invoiceLimit) {
+        results.push({
+          rowNumber,
+          status: "skipped",
+          error: `Plan limit reached: your plan allows up to ${invoiceLimit} active invoices. Upgrade to import more.`,
+          invoiceNumber,
+        });
+        continue;
+      }
+
       await db.insert(invoices).values({
         organizationId: user.organizationId,
         customerId,
@@ -160,6 +192,7 @@ export async function POST(req: NextRequest) {
         notes: row.notes ? String(row.notes) : null,
         status: dueDate!.getTime() < Date.now() ? "OVERDUE" : "UNPAID",
       });
+      invoiceCount += 1;
 
       seenInBatch.add(batchKey);
       results.push({ rowNumber, status: "imported", invoiceNumber });

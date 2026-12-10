@@ -1,0 +1,124 @@
+// Single source of truth for DuesPilot's subscription plans. Every place
+// that needs to know a plan's limits or features — enforcement checks, the
+// pricing page, the dashboard billing page — reads from here, so the three
+// can never drift out of sync with each other.
+//
+// CUSTOM is not a catalog entry with fixed numbers: its limits are
+// negotiated per organization and stored directly on that organization's
+// organization_subscriptions row (customCustomerLimit / customInvoiceLimit /
+// customAiMonthlyAllowance). See src/lib/subscription.ts for how the two are
+// merged into one effective set of limits.
+
+export type PlanKey = "FREE" | "STARTER" | "GROWTH" | "CUSTOM";
+export type AiAccessLevel = "NONE" | "LIMITED" | "FULL" | "CUSTOM";
+
+export type CatalogPlan = {
+  key: Exclude<PlanKey, "CUSTOM">;
+  name: string;
+  tagline: string;
+  priceMonthlyInr: number;
+  customerLimit: number;
+  invoiceLimit: number;
+  aiAccess: AiAccessLevel;
+  aiMonthlyAllowance: number; // requests/month; 0 when aiAccess is NONE
+  support: string;
+  features: string[];
+};
+
+export const PLAN_ORDER: PlanKey[] = ["FREE", "STARTER", "GROWTH", "CUSTOM"];
+
+export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
+  FREE: {
+    key: "FREE",
+    name: "Free",
+    tagline: "For new users exploring DuesPilot.",
+    priceMonthlyInr: 0,
+    customerLimit: 10,
+    invoiceLimit: 10,
+    aiAccess: "NONE",
+    aiMonthlyAllowance: 0,
+    support: "Standard support",
+    features: [
+      "Basic dashboard",
+      "Customer management",
+      "Basic customer profiles",
+      "Invoice management",
+      "Manual payment recording",
+      "Basic outstanding balance tracking",
+      "Basic invoice status management",
+    ],
+  },
+  STARTER: {
+    key: "STARTER",
+    name: "Starter",
+    tagline: "For small businesses getting organized.",
+    priceMonthlyInr: 999,
+    customerLimit: 50,
+    invoiceLimit: 50,
+    aiAccess: "LIMITED",
+    aiMonthlyAllowance: 50,
+    support: "Standard support",
+    features: [
+      "Everything in Free",
+      "Full Customer 360 profile",
+      "Invoice and payment management",
+      "Follow-up management",
+      "Payment commitment tracking",
+      "Basic receivables analytics",
+      "Ageing reports",
+      "Limited AI insights (50 questions/month)",
+    ],
+  },
+  GROWTH: {
+    key: "GROWTH",
+    name: "Growth",
+    tagline: "For growing businesses that need the full picture.",
+    priceMonthlyInr: 2499,
+    customerLimit: 100,
+    invoiceLimit: 100,
+    aiAccess: "FULL",
+    aiMonthlyAllowance: 500,
+    support: "Standard support",
+    features: [
+      "Everything in Starter",
+      "Full AI insights and recommendations",
+      "Advanced analytics",
+      "Customer payment behaviour insights",
+      "Advanced ageing reports",
+      "Broken payment commitment detection",
+      "Advanced follow-up workflows",
+      "Advanced customer intelligence",
+      "Full platform feature access",
+    ],
+  },
+};
+
+export const CUSTOM_PLAN_DISPLAY = {
+  key: "CUSTOM" as const,
+  name: "Custom",
+  tagline: "For businesses needing higher volumes and custom workflows.",
+  support: "Customised support arrangements",
+  features: [
+    "Custom customer limits",
+    "Custom invoice limits",
+    "All available platform features",
+    "Custom AI usage allowance",
+    "Multiple users and teams",
+    "Custom workflows",
+    "Custom integrations where technically feasible",
+    "Dedicated onboarding",
+    "Custom support arrangements",
+  ],
+};
+
+export function nextPlanAbove(plan: PlanKey): Exclude<PlanKey, "FREE"> | null {
+  if (plan === "FREE") return "STARTER";
+  if (plan === "STARTER") return "GROWTH";
+  if (plan === "GROWTH") return "CUSTOM";
+  return null; // already CUSTOM — nothing higher to suggest
+}
+
+export function planDisplayName(plan: PlanKey): string {
+  if (plan === "CUSTOM") return CUSTOM_PLAN_DISPLAY.name;
+  return PLAN_CATALOG[plan].name;
+}

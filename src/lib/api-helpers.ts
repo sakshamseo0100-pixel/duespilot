@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, AuthError, type SessionUser } from "@/lib/auth";
 import { db } from "@/db";
 import { auditLogs } from "@/db/schema";
+import { LimitExceededError, AiAccessError } from "@/lib/subscription";
+import { nextPlanAbove, planDisplayName } from "@/lib/plans";
 
 export async function withAuth<T>(
   handler: (user: SessionUser) => Promise<T>
@@ -27,6 +29,25 @@ export function errorResponse(err: unknown): NextResponse {
       { error: err.message, fields: err.fields },
       { status: 400 }
     );
+  }
+  if (err instanceof LimitExceededError) {
+    const suggestedPlan = nextPlanAbove(err.currentPlan);
+    return NextResponse.json(
+      {
+        error: err.message,
+        code: "LIMIT_EXCEEDED",
+        resource: err.resource,
+        limit: err.limit,
+        current: err.current,
+        currentPlan: err.currentPlan,
+        suggestedPlan,
+        suggestedPlanName: suggestedPlan ? planDisplayName(suggestedPlan) : null,
+      },
+      { status: 402 }
+    );
+  }
+  if (err instanceof AiAccessError) {
+    return NextResponse.json({ error: err.message, code: err.code }, { status: 403 });
   }
   console.error(err);
   const message = err instanceof Error ? err.message : "Unexpected error";

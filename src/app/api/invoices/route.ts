@@ -5,6 +5,7 @@ import { and, eq, sql, desc, asc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { computeEffectiveStatus, outstandingOf, type EffectiveStatus } from "@/lib/invoices";
+import { assertWithinLimit } from "@/lib/subscription";
 
 // Aggregated-allocation subquery, reused by list + detail + reports so the
 // "outstanding = amount - allocated payments" rule is computed in exactly
@@ -102,6 +103,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_WRITE);
+    await assertWithinLimit(user.organizationId, "invoices");
 
     const body = await req.json();
     const fields: Record<string, string> = {};

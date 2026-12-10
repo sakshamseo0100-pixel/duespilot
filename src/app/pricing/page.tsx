@@ -8,7 +8,7 @@ import { Faq } from "@/components/marketing/Faq";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "DuesPilot pricing — Starter, Growth and Business plans for receivables management, plus managed services and one-time onboarding.",
+    "DuesPilot pricing — Free, Starter, Growth and Custom plans for receivables management. Start free, no card required.",
 };
 
 export default function PricingPage() {
@@ -18,11 +18,11 @@ export default function PricingPage() {
         <Container className="max-w-3xl text-center">
           <Eyebrow>Pricing</Eyebrow>
           <h1 className="mt-5 text-4xl font-bold tracking-tight text-navy sm:text-5xl">
-            Proposed Introductory Pricing
+            Simple Plans That Grow With You
           </h1>
           <p className="mt-5 text-lg text-ink-soft">
-            These are proposed introductory plans. Final scope — invoice volume, number of users and
-            managed-service involvement — is confirmed together during onboarding.
+            Start free — no card required. Upgrade whenever your customer or invoice volume outgrows
+            your current plan.
           </p>
         </Container>
       </Section>
@@ -33,30 +33,18 @@ export default function PricingPage() {
         </Container>
       </Section>
 
-      <Section>
-        <Container className="max-w-3xl">
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-warning">
-            <h2 className="font-semibold text-navy">One-time onboarding fee</h2>
-            <p className="mt-2 text-ink-soft">
-              A one-time onboarding and implementation fee of <strong>₹5,000–₹15,000</strong> applies,
-              depending on the complexity of your invoice history, number of customers and the
-              integrations required. This is confirmed before onboarding begins.
-            </p>
-          </div>
-        </Container>
-      </Section>
-
       <Section className="bg-white">
         <Container className="max-w-3xl">
           <h2 className="text-center text-2xl font-bold text-navy sm:text-3xl">Pricing FAQ</h2>
           <div className="mt-8">
             <Faq
               items={[
-                { q: "What counts as an 'active invoice'?", a: "An active invoice is any invoice that is unpaid, partially paid, overdue or disputed. Paid and cancelled invoices do not count toward your plan's limit." },
-                { q: "What happens if I go over my invoice limit?", a: "We&rsquo;ll reach out before any limit is reached to discuss upgrading to the next plan — invoices are never blocked without notice." },
-                { q: "Is the managed service included in every plan?", a: "Managed services are available as an add-on with the Growth plan and included in a scoped form with the Business plan. Starter is software-only." },
-                { q: "Can I change plans later?", a: "Yes, you can upgrade or downgrade as your invoice volume and requirements change, subject to the terms agreed during onboarding." },
-                { q: "Are these final prices?", a: "These are proposed introductory prices for early customers. Final pricing and scope are confirmed together before your subscription begins." },
+                { q: "What counts as an 'active invoice'?", a: "An active invoice is any invoice that is unpaid, partially paid, overdue or disputed. Paid and cancelled invoices never count toward your plan's limit." },
+                { q: "What happens if I reach my plan's limit?", a: "You'll see a clear message and an upgrade option before you can add another customer or invoice beyond your plan's limit — nothing is blocked silently, and nothing you've already added is ever touched." },
+                { q: "What happens to my data if I downgrade?", a: "Nothing is ever deleted. All your existing customers, invoices, payments and history stay exactly as they are. If your usage is above the new plan's limit, you simply can't add more until you're back within it or upgrade again." },
+                { q: "Can I change plans later?", a: "Yes. Downgrading to Free, Starter or Growth is instant from your dashboard's Plan & Billing page. Moving to a higher plan currently goes through our team (Contact Sales) rather than automatic self-serve checkout." },
+                { q: "Is AI access available on every plan?", a: "Free has no AI access. Starter includes a limited monthly AI question allowance. Growth includes full AI insights under a generous fair-use allowance. Custom plans get a configured allowance." },
+                { q: "What support do I get?", a: "Every plan, including Free, gets standard support. Custom plans can arrange a dedicated support setup." },
               ]}
             />
           </div>

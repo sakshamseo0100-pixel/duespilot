@@ -6,6 +6,7 @@ import { createSession } from "@/lib/auth";
 import { audit } from "@/lib/api-helpers";
 import { googleOAuthConfigured, exchangeCodeForProfile } from "@/lib/google-oauth";
 import { sendSignupAlert } from "@/lib/email";
+import { changePlan } from "@/lib/subscription";
 
 const STATE_COOKIE = "duespilot_google_state";
 
@@ -83,6 +84,14 @@ export async function GET(req: NextRequest) {
         entityType: "Organization",
         entityId: org.id,
         detail: `${profile.name} <${profile.email}> signed up via Google and created "${org.name}"`,
+      });
+
+      await changePlan({
+        organizationId: org.id,
+        toPlanKey: "FREE",
+        actorUserId: created.id,
+        eventType: "SIGNUP_FREE",
+        detail: "Assigned automatically at signup (Google).",
       });
 
       user = created;

@@ -6,6 +6,7 @@ import { hashPassword, createSession } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { audit } from "@/lib/api-helpers";
 import { sendSignupAlert } from "@/lib/email";
+import { changePlan } from "@/lib/subscription";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -95,6 +96,16 @@ export async function POST(req: NextRequest) {
     entityType: "Organization",
     entityId: org.id,
     detail: `${name} <${email}> signed up and created "${businessName}"`,
+  });
+
+  // Every new organization starts on the Free plan — no payment info is
+  // ever asked for during signup, and nothing here charges anything.
+  await changePlan({
+    organizationId: org.id,
+    toPlanKey: "FREE",
+    actorUserId: user.id,
+    eventType: "SIGNUP_FREE",
+    detail: "Assigned automatically at signup.",
   });
 
   await createSession(user.id);

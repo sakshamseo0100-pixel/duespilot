@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Building2,
   ListOrdered,
+  CreditCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/components/dashboard/SessionContext";
@@ -31,6 +32,7 @@ const nav = [
   { label: "Disputes", href: "/dashboard/disputes", icon: ShieldAlert },
   { label: "Reports", href: "/dashboard/reports", icon: FileBarChart },
   { label: "Team & Users", href: "/dashboard/team", icon: UsersRound },
+  { label: "Plan & Billing", href: "/dashboard/billing", icon: CreditCard },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 

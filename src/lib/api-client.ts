@@ -5,10 +5,17 @@
 export class ApiError extends Error {
   fields?: Record<string, string>;
   status: number;
-  constructor(message: string, status: number, fields?: Record<string, string>) {
+  // The full parsed JSON error body. Most call sites only need .message /
+  // .fields, but a structured error (like the 402 plan-limit response from
+  // src/lib/api-helpers.ts) carries extra fields — code, limit, current,
+  // suggestedPlan, etc. — that this exposes without every consumer needing
+  // its own bespoke type.
+  body?: Record<string, unknown>;
+  constructor(message: string, status: number, fields?: Record<string, string>, body?: Record<string, unknown>) {
     super(message);
     this.status = status;
     this.fields = fields;
+    this.body = body;
   }
 }
 
@@ -19,7 +26,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.fields);
+    throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.fields, data);
   }
   return res.json();
 }
@@ -28,7 +35,7 @@ async function requestNoJsonHeader<T>(url: string, init?: RequestInit): Promise<
   const res = await fetch(url, init);
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.fields);
+    throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.fields, data);
   }
   return res.json();
 }
