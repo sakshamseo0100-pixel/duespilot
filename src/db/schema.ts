@@ -110,6 +110,22 @@ export const demoRequests = pgTable("demo_requests", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// Internal product roadmap / gap-analysis tracker for DuesPilot's own team
+// (platform admins only) — not visible to customer organizations. Tracks
+// what's actually built vs. planned across the product.
+export const productFeatures = pgTable("product_features", {
+  id: id(),
+  featureName: text("feature_name").notNull(),
+  category: text("category").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("PLANNED"), // IMPLEMENTED | NEEDS_IMPROVEMENT | PLANNED | IN_DEVELOPMENT | BLOCKED
+  priority: text("priority").notNull().default("MEDIUM"), // CRITICAL | HIGH | MEDIUM | LOW
+  businessImpact: text("business_impact"),
+  implementationNotes: text("implementation_notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const organizations = pgTable("organizations", {
   id: id(),
   name: text("name").notNull(),

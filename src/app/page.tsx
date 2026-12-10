@@ -14,18 +14,13 @@ import {
   Building2,
   CheckCircle2,
   ArrowRight,
-  Upload,
-  ListChecks,
-  Send,
-  MessageSquare,
-  Wallet,
-  FileBarChart,
 } from "lucide-react";
 import { Container, Section, Eyebrow } from "@/components/ui/Container";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DashboardMock } from "@/components/marketing/DashboardMock";
 import { Faq } from "@/components/marketing/Faq";
+import { HowItWorksTimeline } from "@/components/marketing/HowItWorksTimeline";
 
 export default function Home() {
   return (
@@ -138,29 +133,21 @@ export default function Home() {
           <div className="mx-auto max-w-3xl text-center">
             <Eyebrow tone="teal">How DuesPilot works</Eyebrow>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-navy sm:text-4xl">
-              From Invoice Upload to Management Report
+              From Outstanding Invoices to Payments Received — We Manage the Process.
             </h2>
+            <p className="mt-4 text-ink-soft">
+              DuesPilot brings invoice tracking, customer follow-ups, payment commitments and
+              collection reporting into one structured receivables management workflow.
+            </p>
           </div>
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { icon: Upload, title: "Upload invoice data", desc: "Import from Excel/CSV or your existing accounting software." },
-              { icon: ListChecks, title: "Organise invoices", desc: "Invoices are structured by customer, due date and status." },
-              { icon: BellRing, title: "Identify payments", desc: "Upcoming and overdue payments are automatically flagged." },
-              { icon: Send, title: "Schedule reminders", desc: "Approved reminders go out on your preferred schedule." },
-              { icon: MessageSquare, title: "Track responses", desc: "Customer replies and promise-to-pay dates are logged." },
-              { icon: Wallet, title: "Record payments", desc: "Full and partial payments are recorded against invoices." },
-              { icon: RefreshCcw, title: "Reconcile balances", desc: "Outstanding balances update automatically after each entry." },
-              { icon: FileBarChart, title: "Generate reports", desc: "Ageing and outstanding reports are ready on demand." },
-            ].map((s, idx) => (
-              <div key={s.title} className="relative rounded-2xl border border-border bg-bg/40 p-5">
-                <span className="absolute -top-3 left-5 flex h-6 w-6 items-center justify-center rounded-full bg-navy text-xs font-bold text-white">
-                  {idx + 1}
-                </span>
-                <s.icon className="mt-2 h-5 w-5 text-blue" />
-                <h3 className="mt-3 text-sm font-semibold text-ink">{s.title}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">{s.desc}</p>
-              </div>
-            ))}
+          <div className="mt-12">
+            <HowItWorksTimeline />
+          </div>
+          <div className="mt-12 text-center">
+            <h3 className="text-xl font-bold text-navy">Ready to Take Control of Your Outstanding Payments?</h3>
+            <Button href="/contact" size="lg" className="mt-5">
+              Book a Free Demo <ArrowRight className="h-4 w-4" />
+            </Button>
           </div>
         </Container>
       </Section>

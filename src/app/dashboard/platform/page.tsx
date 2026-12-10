@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/db";
@@ -45,11 +46,19 @@ export default async function PlatformPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-navy">Platform</h1>
-        <p className="mt-1 text-sm text-ink-soft">
-          Every organization using DuesPilot — {rows.length} total, {signupCount} from self-service signup.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-navy">Platform</h1>
+          <p className="mt-1 text-sm text-ink-soft">
+            Every organization using DuesPilot — {rows.length} total, {signupCount} from self-service signup.
+          </p>
+        </div>
+        <Link
+          href="/dashboard/platform/features"
+          className="rounded-lg border border-border bg-white px-3.5 py-2 text-sm font-semibold text-ink hover:bg-bg"
+        >
+          Product Improvement &amp; A&ndash;Z Gap Analysis →
+        </Link>
       </div>
 
       <Card>
