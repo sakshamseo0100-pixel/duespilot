@@ -34,6 +34,10 @@ const THOUGHTS = [
   "The work you do quietly and consistently is usually the work that matters most.",
 ];
 
+// Bump this whenever the popup's content/design changes meaningfully, so
+// everyone sees the new version once even within an already-open session.
+const POPUP_VERSION = "2";
+
 function thoughtOfTheDay(): string {
   const dayOfYear = Math.floor(
     (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000
@@ -49,7 +53,7 @@ export function WelcomePopup() {
   const [thought, setThought] = useState("");
 
   useEffect(() => {
-    const key = `duespilot_welcome_shown_${session.id}`;
+    const key = `duespilot_welcome_shown_v${POPUP_VERSION}_${session.id}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
     setThought(thoughtOfTheDay());
