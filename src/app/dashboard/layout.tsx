@@ -5,6 +5,7 @@ import { SessionProvider } from "@/components/dashboard/SessionContext";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
 import { WelcomePopup } from "@/components/dashboard/WelcomePopup";
+import { AiAssistant } from "@/components/dashboard/AiAssistant";
 
 export const metadata: Metadata = {
   title: {
@@ -23,6 +24,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <SessionProvider user={user}>
       <WelcomePopup />
+      <AiAssistant />
       <div className="flex min-h-screen bg-bg">
         <Sidebar className="hidden lg:flex" />
         <div className="flex min-w-0 flex-1 flex-col">
