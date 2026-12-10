@@ -4,23 +4,33 @@ import { sql } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { errorResponse, ValidationError } from "@/lib/api-helpers";
 
-// Day-by-day new customers / invoices created / payments received for a
-// chosen calendar month, so the Reports page can show "how much of X
-// happened in November" as a real chart rather than a single static
-// number. Every count/sum below is a live aggregate query — nothing here
-// is hardcoded or estimated (spec section 9).
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_RANGE_DAYS = 2 * 366;
+
+// Day-by-day new customers / invoices created / payments received for any
+// [start, end] date range (inclusive) — backs the date-range picker on both
+// the Reports page and the Overview dashboard. Every number is a live
+// aggregate query against this org's own records (generate_series ensures
+// every day appears, even at zero), nothing here is estimated or cached.
 export async function GET(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
-    const monthParam = req.nextUrl.searchParams.get("month") ?? "";
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)) {
-      throw new ValidationError("Query param 'month' must be in YYYY-MM format.");
+    const start = req.nextUrl.searchParams.get("start") ?? "";
+    const end = req.nextUrl.searchParams.get("end") ?? "";
+    if (!DATE_RE.test(start) || !DATE_RE.test(end)) {
+      throw new ValidationError("Query params 'start' and 'end' must be in YYYY-MM-DD format.");
+    }
+    if (start > end) {
+      throw new ValidationError("'start' must not be after 'end'.");
+    }
+    const spanDays = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000) + 1;
+    if (spanDays > MAX_RANGE_DAYS) {
+      throw new ValidationError(`That range is too wide — the max is ${MAX_RANGE_DAYS} days.`);
     }
 
     const orgId = user.organizationId;
-    const monthStart = `${monthParam}-01`;
 
     const rows = await db.execute<{
       day: string;
@@ -30,22 +40,17 @@ export async function GET(req: NextRequest) {
       payments_received_amount: number;
     }>(sql`
       WITH bounds AS (
-        SELECT ${monthStart}::date AS start_day,
-               (${monthStart}::date + INTERVAL '1 month')::date AS end_day
+        SELECT ${start}::date AS start_day, (${end}::date + INTERVAL '1 day') AS end_day_excl
       ),
       days AS (
-        SELECT generate_series(
-          (SELECT start_day FROM bounds),
-          (SELECT end_day FROM bounds) - INTERVAL '1 day',
-          INTERVAL '1 day'
-        )::date AS day
+        SELECT generate_series((SELECT start_day FROM bounds), ${end}::date, INTERVAL '1 day')::date AS day
       ),
       cust AS (
         SELECT created_at::date AS day, COUNT(*) AS cnt
         FROM customers
         WHERE organization_id = ${orgId}
           AND created_at >= (SELECT start_day FROM bounds)
-          AND created_at < (SELECT end_day FROM bounds)
+          AND created_at < (SELECT end_day_excl FROM bounds)
         GROUP BY 1
       ),
       inv AS (
@@ -54,7 +59,7 @@ export async function GET(req: NextRequest) {
         WHERE organization_id = ${orgId}
           AND status != 'CANCELLED'
           AND invoice_date >= (SELECT start_day FROM bounds)
-          AND invoice_date < (SELECT end_day FROM bounds)
+          AND invoice_date < (SELECT end_day_excl FROM bounds)
         GROUP BY 1
       ),
       pay AS (
@@ -62,7 +67,7 @@ export async function GET(req: NextRequest) {
         FROM payments
         WHERE organization_id = ${orgId}
           AND payment_date >= (SELECT start_day FROM bounds)
-          AND payment_date < (SELECT end_day FROM bounds)
+          AND payment_date < (SELECT end_day_excl FROM bounds)
         GROUP BY 1
       )
       SELECT
@@ -96,7 +101,7 @@ export async function GET(req: NextRequest) {
       { newCustomers: 0, invoicesCreated: 0, paymentsReceivedCount: 0, paymentsReceivedAmount: 0 }
     );
 
-    return NextResponse.json({ month: monthParam, daily, totals });
+    return NextResponse.json({ start, end, daily, totals });
   } catch (err) {
     return errorResponse(err);
   }

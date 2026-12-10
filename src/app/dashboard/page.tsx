@@ -4,12 +4,16 @@ import { useEffect, useState } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend,
 } from "recharts";
-import { Wallet, AlertTriangle, CalendarClock, TrendingUp, Loader2 } from "lucide-react";
+import { Wallet, AlertTriangle, CalendarClock, TrendingUp, Loader2, Users, FileText } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatINR, formatDate } from "@/lib/utils";
-import { api, type FollowUpRow } from "@/lib/api-client";
+import { api, type FollowUpRow, type RangeReport } from "@/lib/api-client";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
+import { DateRangePicker } from "@/components/dashboard/DateRangePicker";
+import { MiniStat } from "@/components/dashboard/MiniStat";
+import { bucketActivity } from "@/lib/report-buckets";
+import { presetRange, toDateStr } from "@/lib/date-presets";
 
 type Summary = {
   totals: { totalOutstanding: number; overdueAmount: number; dueThisWeek: number; paidLast30Days: number };
@@ -26,6 +30,13 @@ export default function OverviewPage() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const [range, setRange] = useState(() => {
+    const r = presetRange("last30");
+    return { start: toDateStr(r.start), end: toDateStr(r.end) };
+  });
+  const [bizActivity, setBizActivity] = useState<RangeReport | null>(null);
+  const [bizLoading, setBizLoading] = useState(true);
+
   useEffect(() => {
     Promise.all([
       api.get<Summary>("/api/reports/summary"),
@@ -38,6 +49,14 @@ export default function OverviewPage() {
       setLoading(false);
     });
   }, []);
+
+  useEffect(() => {
+    setBizLoading(true);
+    api.get<RangeReport>(`/api/reports/range?start=${range.start}&end=${range.end}`).then((r) => {
+      setBizActivity(r);
+      setBizLoading(false);
+    });
+  }, [range]);
 
   if (loading || !summary) return <Loader2 className="mx-auto mt-20 h-6 w-6 animate-spin text-ink-soft" />;
 
@@ -53,6 +72,45 @@ export default function OverviewPage() {
         <StatCard icon={CalendarClock} label="Due This Week" value={formatINR(t.dueThisWeek)} tone="warning" />
         <StatCard icon={TrendingUp} label="Payments Recorded (30d)" value={formatINR(t.paidLast30Days)} tone="success" />
       </div>
+
+      <Card>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold text-ink">Business Activity</h2>
+          <DateRangePicker start={range.start} end={range.end} onChange={(start, end) => setRange({ start, end })} />
+        </CardHeader>
+        <CardBody>
+          {bizLoading || !bizActivity ? (
+            <Loader2 className="mx-auto my-8 h-5 w-5 animate-spin text-ink-soft" />
+          ) : (
+            <div className="space-y-5">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <MiniStat icon={Users} tone="navy" label="New Customers" value={String(bizActivity.totals.newCustomers)} />
+                <MiniStat icon={FileText} tone="warning" label="Invoices Created" value={String(bizActivity.totals.invoicesCreated)} />
+                <MiniStat
+                  icon={TrendingUp}
+                  tone="success"
+                  label="Payments Received"
+                  value={`${formatINR(bizActivity.totals.paymentsReceivedAmount, { compact: true })} (${bizActivity.totals.paymentsReceivedCount})`}
+                />
+              </div>
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={bucketActivity(bizActivity.daily)}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e3e8f0" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#52627a" interval="preserveStartEnd" />
+                  <YAxis tick={{ fontSize: 11 }} stroke="#52627a" allowDecimals={false} />
+                  <Tooltip />
+                  <Legend />
+                  <Bar dataKey="newCustomers" name="New Customers" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="invoicesCreated" name="Invoices Created" fill="#d97706" radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+              <p className="text-right text-xs text-ink-soft">
+                <a href="/dashboard/reports" className="text-blue hover:underline">View full reports &rarr;</a>
+              </p>
+            </div>
+          )}
+        </CardBody>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">

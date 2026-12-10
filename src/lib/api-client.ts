@@ -169,7 +169,7 @@ export type DisputeRow = {
   createdAt: string;
 };
 
-export type MonthlyReportDay = {
+export type RangeReportDay = {
   day: string;
   newCustomers: number;
   invoicesCreated: number;
@@ -177,9 +177,10 @@ export type MonthlyReportDay = {
   paymentsReceivedAmount: number;
 };
 
-export type MonthlyReport = {
-  month: string;
-  daily: MonthlyReportDay[];
+export type RangeReport = {
+  start: string;
+  end: string;
+  daily: RangeReportDay[];
   totals: {
     newCustomers: number;
     invoicesCreated: number;
