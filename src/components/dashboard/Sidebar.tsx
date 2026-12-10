@@ -15,6 +15,7 @@ import {
   Settings,
   ExternalLink,
   Building2,
+  ListOrdered,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/components/dashboard/SessionContext";
@@ -23,6 +24,7 @@ const nav = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "Invoices", href: "/dashboard/invoices", icon: FileText },
   { label: "Customers", href: "/dashboard/customers", icon: Users },
+  { label: "Collections Worklist", href: "/dashboard/collections", icon: ListOrdered },
   { label: "Payment Follow-ups", href: "/dashboard/followups", icon: BellRing },
   { label: "Reminders", href: "/dashboard/reminders", icon: Mail },
   { label: "Reconciliation", href: "/dashboard/reconciliation", icon: RefreshCcw },

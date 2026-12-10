@@ -86,7 +86,7 @@ export const disputeStatusEnum = pgEnum("dispute_status", [
   "REJECTED",
 ]);
 
-export const reminderTypeEnum = pgEnum("reminder_type", ["UPCOMING", "OVERDUE"]);
+export const reminderTypeEnum = pgEnum("reminder_type", ["UPCOMING", "OVERDUE", "MANUAL"]);
 
 export const reminderStatusEnum = pgEnum("reminder_status", [
   "SENT",
@@ -212,6 +212,10 @@ export const customers = pgTable(
     city: text("city"),
     industry: text("industry"),
     paymentTermsDays: integer("payment_terms_days").notNull().default(30),
+    // Credit control (nullable: no limit configured = unrestricted). Used by
+    // the risk score's credit-utilization factor and the "over limit" badge
+    // on the customer list — see src/lib/risk-score.ts.
+    creditLimit: doublePrecision("credit_limit"),
     notes: text("notes"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

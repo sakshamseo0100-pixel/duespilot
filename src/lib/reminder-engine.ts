@@ -165,7 +165,7 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
   return result;
 }
 
-function buildReminderEmail(p: {
+export function buildReminderEmail(p: {
   orgName: string;
   customerName: string;
   invoiceNumber: string;

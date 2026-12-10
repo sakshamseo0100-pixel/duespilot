@@ -76,6 +76,16 @@ export type InvoiceAttachment = {
   uploadedAt: string;
 };
 
+export type RiskTier = "LOW" | "MEDIUM" | "HIGH";
+
+export type RiskBreakdown = {
+  paidLateRatio: number;
+  avgDaysOverdue: number;
+  overdueInvoiceCount: number;
+  brokenPromiseCount: number;
+  creditUtilization: number | null;
+};
+
 export type CustomerRow = {
   id: string;
   code: string;
@@ -87,11 +97,28 @@ export type CustomerRow = {
   city: string | null;
   industry: string | null;
   paymentTermsDays: number;
+  creditLimit: number | null;
   notes: string | null;
   totalInvoiced: number;
   totalOutstanding: number;
   totalOverdue: number;
   invoiceCount: number;
+  riskScore: number;
+  riskTier: RiskTier;
+  riskBreakdown: RiskBreakdown;
+};
+
+export type WorklistRow = {
+  customerId: string;
+  businessName: string;
+  contactPerson: string;
+  phone: string;
+  email: string | null;
+  totalOutstanding: number;
+  riskScore: number;
+  riskTier: RiskTier;
+  breakdown: RiskBreakdown;
+  recommendedAction: string;
 };
 
 export type PaymentRow = {

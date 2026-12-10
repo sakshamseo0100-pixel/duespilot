@@ -6,9 +6,16 @@ import { Search, Plus, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { Badge } from "@/components/ui/Badge";
 import { formatINR } from "@/lib/utils";
-import { api, ApiError, type CustomerRow } from "@/lib/api-client";
+import { api, ApiError, type CustomerRow, type RiskTier } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
+
+const RISK_TONE: Record<RiskTier, "success" | "warning" | "error"> = {
+  LOW: "success",
+  MEDIUM: "warning",
+  HIGH: "error",
+};
 
 const CAN_WRITE_ROLES = ["OWNER", "ADMIN", "FINANCE_MANAGER", "ACCOUNTS_EXECUTIVE"];
 
@@ -65,11 +72,12 @@ export default function CustomersPage() {
               <th className="px-4 py-3 text-right">Invoices</th>
               <th className="px-4 py-3 text-right">Overdue</th>
               <th className="px-4 py-3 text-right">Outstanding</th>
+              <th className="px-4 py-3">Risk</th>
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={6} className="px-4 py-10 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" /></td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" /></td></tr>
             )}
             {!loading && rows.map((c) => (
               <tr key={c.id} className="border-b border-border last:border-0 hover:bg-bg/40">
@@ -86,10 +94,16 @@ export default function CustomersPage() {
                   {c.totalOverdue > 0 ? formatINR(c.totalOverdue) : "—"}
                 </td>
                 <td className="px-4 py-3 text-right font-semibold text-ink">{formatINR(c.totalOutstanding)}</td>
+                <td className="px-4 py-3">
+                  <Badge tone={RISK_TONE[c.riskTier]}>{c.riskTier} &middot; {c.riskScore}</Badge>
+                  {c.creditLimit != null && c.totalOutstanding > c.creditLimit && (
+                    <p className="mt-1 text-xs font-medium text-error">Over credit limit</p>
+                  )}
+                </td>
               </tr>
             ))}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-10 text-center text-sm text-ink-soft">No customers found.</td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-ink-soft">No customers found.</td></tr>
             )}
           </tbody>
         </table>
@@ -108,6 +122,7 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
   const [gstin, setGstin] = useState("");
   const [city, setCity] = useState("");
   const [paymentTermsDays, setPaymentTermsDays] = useState("30");
+  const [creditLimit, setCreditLimit] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -124,8 +139,9 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
         gstin: gstin || undefined,
         city: city || undefined,
         paymentTermsDays: Number(paymentTermsDays) || 30,
+        creditLimit: creditLimit ? Number(creditLimit) : undefined,
       });
-      setBusinessName(""); setContactPerson(""); setPhone(""); setEmail(""); setGstin(""); setCity("");
+      setBusinessName(""); setContactPerson(""); setPhone(""); setEmail(""); setGstin(""); setCity(""); setCreditLimit("");
       onClose();
       onDone();
     } catch (err) {
@@ -183,6 +199,12 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
               className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
         </div>
+        <label className="block text-sm">
+          <span className="font-medium text-ink">Credit limit (optional)</span>
+          <input type="number" min={0} value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)}
+            placeholder="Leave blank for no limit"
+            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+        </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Button type="submit" className="w-full" disabled={submitting}>
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add Customer"}

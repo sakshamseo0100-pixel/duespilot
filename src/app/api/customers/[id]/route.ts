@@ -6,6 +6,7 @@ import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { computeEffectiveStatus, outstandingOf, type EffectiveStatus } from "@/lib/invoices";
 import { sql } from "drizzle-orm";
+import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
 
 export async function GET(
   _req: NextRequest,
@@ -74,6 +75,21 @@ export async function GET(
       .filter((i) => i.status === "OVERDUE")
       .reduce((s, i) => s + i.outstanding, 0);
 
+    const riskInputs = await fetchRiskInputsForOrg(user.organizationId);
+    const riskInput = riskInputs.find((r) => r.customerId === id);
+    const risk = computeRiskScore(
+      riskInput ?? {
+        customerId: id,
+        overdueInvoiceCount: 0,
+        avgDaysOverdue: 0,
+        paidLateCount: 0,
+        paidOnTimeCount: 0,
+        brokenPromiseCount: 0,
+        totalOutstanding,
+        creditLimit: customer.creditLimit,
+      }
+    );
+
     return NextResponse.json({
       ...customer,
       invoices: invoiceList,
@@ -87,6 +103,9 @@ export async function GET(
         totalOutstanding,
         totalOverdue,
       },
+      riskScore: risk.score,
+      riskTier: risk.tier,
+      riskBreakdown: risk.breakdown,
     });
   } catch (err) {
     return errorResponse(err);
@@ -133,6 +152,15 @@ export async function PATCH(
     if (body.city !== undefined) updates.city = body.city || null;
     if (body.industry !== undefined) updates.industry = body.industry || null;
     if (body.paymentTermsDays !== undefined) updates.paymentTermsDays = Number(body.paymentTermsDays) || 30;
+    if (body.creditLimit !== undefined) {
+      if (body.creditLimit === null || body.creditLimit === "") {
+        updates.creditLimit = null;
+      } else {
+        const n = Number(body.creditLimit);
+        if (!Number.isFinite(n) || n < 0) fields.creditLimit = "Credit limit must be a positive number.";
+        else updates.creditLimit = n;
+      }
+    }
     if (body.notes !== undefined) updates.notes = body.notes || null;
 
     if (Object.keys(fields).length > 0) {

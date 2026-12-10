@@ -4,6 +4,7 @@ import { customers } from "@/db/schema";
 import { and, eq, sql, ilike, or } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
+import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
 
 export async function GET(req: NextRequest) {
   try {
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
         city: customers.city,
         industry: customers.industry,
         paymentTermsDays: customers.paymentTermsDays,
+        creditLimit: customers.creditLimit,
         notes: customers.notes,
         totalInvoiced: sql<number>`COALESCE((
           SELECT SUM(i.amount) FROM invoices i
@@ -65,7 +67,29 @@ export async function GET(req: NextRequest) {
       .where(and(...conditions))
       .orderBy(customers.businessName);
 
-    return NextResponse.json(rows);
+    // Attach a live, rule-based risk score to each customer (see
+    // src/lib/risk-score.ts) — one aggregate query for the whole org rather
+    // than one per customer.
+    const riskInputs = await fetchRiskInputsForOrg(user.organizationId);
+    const riskByCustomer = new Map(riskInputs.map((r) => [r.customerId, r]));
+    const withRisk = rows.map((r) => {
+      const input = riskByCustomer.get(r.id);
+      const risk = input
+        ? computeRiskScore(input)
+        : computeRiskScore({
+            customerId: r.id,
+            overdueInvoiceCount: 0,
+            avgDaysOverdue: 0,
+            paidLateCount: 0,
+            paidOnTimeCount: 0,
+            brokenPromiseCount: 0,
+            totalOutstanding: r.totalOutstanding,
+            creditLimit: r.creditLimit,
+          });
+      return { ...r, riskScore: risk.score, riskTier: risk.tier, riskBreakdown: risk.breakdown };
+    });
+
+    return NextResponse.json(withRisk);
   } catch (err) {
     return errorResponse(err);
   }
@@ -140,6 +164,10 @@ export async function POST(req: NextRequest) {
         paymentTermsDays: Number.isFinite(Number(body.paymentTermsDays))
           ? Number(body.paymentTermsDays)
           : 30,
+        creditLimit:
+          body.creditLimit !== undefined && body.creditLimit !== null && body.creditLimit !== ""
+            ? Number(body.creditLimit)
+            : null,
         notes: body.notes ? String(body.notes) : null,
       })
       .returning();
