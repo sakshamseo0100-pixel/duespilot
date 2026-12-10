@@ -12,6 +12,7 @@ import { api, type FollowUpRow, type RangeReport } from "@/lib/api-client";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 import { DateRangePicker } from "@/components/dashboard/DateRangePicker";
 import { MiniStat } from "@/components/dashboard/MiniStat";
+import { MetricFilter, ALL_METRICS, type MetricKey } from "@/components/dashboard/MetricFilter";
 import { bucketActivity } from "@/lib/report-buckets";
 import { presetRange, toDateStr } from "@/lib/date-presets";
 
@@ -36,6 +37,7 @@ export default function OverviewPage() {
   });
   const [bizActivity, setBizActivity] = useState<RangeReport | null>(null);
   const [bizLoading, setBizLoading] = useState(true);
+  const [metrics, setMetrics] = useState<Set<MetricKey>>(new Set(ALL_METRICS));
 
   useEffect(() => {
     Promise.all([
@@ -74,36 +76,53 @@ export default function OverviewPage() {
       </div>
 
       <Card>
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold text-ink">Business Activity</h2>
-          <DateRangePicker start={range.start} end={range.end} onChange={(start, end) => setRange({ start, end })} />
+        <CardHeader className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold text-ink">Business Activity</h2>
+            <DateRangePicker start={range.start} end={range.end} onChange={(start, end) => setRange({ start, end })} />
+          </div>
+          <MetricFilter selected={metrics} onChange={setMetrics} />
         </CardHeader>
         <CardBody>
           {bizLoading || !bizActivity ? (
             <Loader2 className="mx-auto my-8 h-5 w-5 animate-spin text-ink-soft" />
+          ) : metrics.size === 0 ? (
+            <p className="py-6 text-center text-sm text-ink-soft">Pick at least one metric above to see its chart.</p>
           ) : (
             <div className="space-y-5">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <MiniStat icon={Users} tone="navy" label="New Customers" value={String(bizActivity.totals.newCustomers)} />
-                <MiniStat icon={FileText} tone="warning" label="Invoices Created" value={String(bizActivity.totals.invoicesCreated)} />
-                <MiniStat
-                  icon={TrendingUp}
-                  tone="success"
-                  label="Payments Received"
-                  value={`${formatINR(bizActivity.totals.paymentsReceivedAmount, { compact: true })} (${bizActivity.totals.paymentsReceivedCount})`}
-                />
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
+                {metrics.has("newCustomers") && (
+                  <MiniStat icon={Users} tone="navy" label="New Customers" value={String(bizActivity.totals.newCustomers)} />
+                )}
+                {metrics.has("invoicesCreated") && (
+                  <MiniStat icon={FileText} tone="warning" label="Invoices Created" value={String(bizActivity.totals.invoicesCreated)} />
+                )}
+                {metrics.has("paymentsReceived") && (
+                  <MiniStat
+                    icon={TrendingUp}
+                    tone="success"
+                    label="Payments Received"
+                    value={`${formatINR(bizActivity.totals.paymentsReceivedAmount, { compact: true })} (${bizActivity.totals.paymentsReceivedCount})`}
+                  />
+                )}
               </div>
-              <ResponsiveContainer width="100%" height={200}>
-                <BarChart data={bucketActivity(bizActivity.daily)}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e3e8f0" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#52627a" interval="preserveStartEnd" />
-                  <YAxis tick={{ fontSize: 11 }} stroke="#52627a" allowDecimals={false} />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="newCustomers" name="New Customers" fill="#2563eb" radius={[3, 3, 0, 0]} />
-                  <Bar dataKey="invoicesCreated" name="Invoices Created" fill="#d97706" radius={[3, 3, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              {(metrics.has("newCustomers") || metrics.has("invoicesCreated")) && (
+                <ResponsiveContainer width="100%" height={200}>
+                  <BarChart data={bucketActivity(bizActivity.daily)}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e3e8f0" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="#52627a" interval="preserveStartEnd" />
+                    <YAxis tick={{ fontSize: 11 }} stroke="#52627a" allowDecimals={false} />
+                    <Tooltip />
+                    <Legend />
+                    {metrics.has("newCustomers") && (
+                      <Bar dataKey="newCustomers" name="New Customers" fill="#2563eb" radius={[3, 3, 0, 0]} />
+                    )}
+                    {metrics.has("invoicesCreated") && (
+                      <Bar dataKey="invoicesCreated" name="Invoices Created" fill="#d97706" radius={[3, 3, 0, 0]} />
+                    )}
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
               <p className="text-right text-xs text-ink-soft">
                 <a href="/dashboard/reports" className="text-blue hover:underline">View full reports &rarr;</a>
               </p>
