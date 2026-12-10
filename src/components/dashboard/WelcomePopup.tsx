@@ -36,7 +36,7 @@ const THOUGHTS = [
 
 // Bump this whenever the popup's content/design changes meaningfully, so
 // everyone sees the new version once even within an already-open session.
-const POPUP_VERSION = "2";
+const POPUP_VERSION = "3";
 
 function thoughtOfTheDay(): string {
   const dayOfYear = Math.floor(
