@@ -1,10 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import confetti from "canvas-confetti";
 import { Sparkles } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useSession } from "@/components/dashboard/SessionContext";
+
+// Two party-popper bursts aimed inward from the bottom corners, like
+// crackers going off on either side of the screen.
+function fireWelcomeConfetti() {
+  const colors = ["#2563eb", "#0f9d8a", "#d97706", "#10243a", "#ffffff"];
+  const common: confetti.Options = { colors, startVelocity: 45, gravity: 0.9, ticks: 200, scalar: 1 };
+
+  confetti({ ...common, particleCount: 70, angle: 60, spread: 55, origin: { x: 0, y: 0.75 } });
+  confetti({ ...common, particleCount: 70, angle: 120, spread: 55, origin: { x: 1, y: 0.75 } });
+
+  // A slightly delayed second volley so it reads as a little celebration
+  // rather than a single flat burst.
+  window.setTimeout(() => {
+    confetti({ ...common, particleCount: 45, angle: 65, spread: 65, origin: { x: 0.05, y: 0.7 } });
+    confetti({ ...common, particleCount: 45, angle: 115, spread: 65, origin: { x: 0.95, y: 0.7 } });
+  }, 200);
+}
 
 function greeting(): string {
   const hour = new Date().getHours();
@@ -36,7 +54,7 @@ const THOUGHTS = [
 
 // Bump this whenever the popup's content/design changes meaningfully, so
 // everyone sees the new version once even within an already-open session.
-const POPUP_VERSION = "3";
+const POPUP_VERSION = "4";
 
 function thoughtOfTheDay(): string {
   const dayOfYear = Math.floor(
@@ -58,6 +76,7 @@ export function WelcomePopup() {
     sessionStorage.setItem(key, "1");
     setThought(thoughtOfTheDay());
     setOpen(true);
+    fireWelcomeConfetti();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
