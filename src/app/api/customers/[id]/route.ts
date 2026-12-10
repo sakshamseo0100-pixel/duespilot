@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { customers, invoices, payments, followUps, disputes } from "@/db/schema";
+import { customers, invoices, payments, followUps, disputes, users } from "@/db/schema";
 import { and, eq, desc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
@@ -50,21 +50,61 @@ export async function GET(
       }),
     }));
 
-    const paymentHistory = await db
-      .select()
+    const paymentRows = await db
+      .select({
+        id: payments.id,
+        amount: payments.amount,
+        paymentDate: payments.paymentDate,
+        method: payments.method,
+        referenceNumber: payments.referenceNumber,
+        notes: payments.notes,
+        createdAt: payments.createdAt,
+        allocated: sql<number>`COALESCE((SELECT SUM(pa.amount) FROM payment_allocations pa WHERE pa.payment_id = "payments"."id"), 0)`,
+      })
       .from(payments)
       .where(eq(payments.customerId, id))
       .orderBy(desc(payments.paymentDate));
+    const paymentHistory = paymentRows.map((p) => ({ ...p, unallocated: p.amount - p.allocated }));
 
     const followUpHistory = await db
-      .select()
+      .select({
+        id: followUps.id,
+        invoiceId: followUps.invoiceId,
+        invoiceNumber: invoices.invoiceNumber,
+        status: followUps.status,
+        channel: followUps.channel,
+        priority: followUps.priority,
+        promiseToPayDate: followUps.promiseToPayDate,
+        nextAction: followUps.nextAction,
+        notes: followUps.notes,
+        assignedToId: followUps.assignedToId,
+        assignedToName: users.name,
+        lastContactAt: followUps.lastContactAt,
+        createdAt: followUps.createdAt,
+      })
       .from(followUps)
+      .leftJoin(invoices, eq(followUps.invoiceId, invoices.id))
+      .leftJoin(users, eq(followUps.assignedToId, users.id))
       .where(eq(followUps.customerId, id))
       .orderBy(desc(followUps.createdAt));
 
     const disputeHistory = await db
-      .select()
+      .select({
+        id: disputes.id,
+        invoiceId: disputes.invoiceId,
+        invoiceNumber: invoices.invoiceNumber,
+        category: disputes.category,
+        description: disputes.description,
+        status: disputes.status,
+        assignedToId: disputes.assignedToId,
+        assignedToName: users.name,
+        nextActionDate: disputes.nextActionDate,
+        resolutionNotes: disputes.resolutionNotes,
+        createdAt: disputes.createdAt,
+      })
       .from(disputes)
+      .leftJoin(invoices, eq(disputes.invoiceId, invoices.id))
+      .leftJoin(users, eq(disputes.assignedToId, users.id))
       .where(eq(disputes.customerId, id))
       .orderBy(desc(disputes.createdAt));
 

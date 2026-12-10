@@ -2,84 +2,105 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, Phone, MapPin, Loader2 } from "lucide-react";
+import { notFound } from "next/navigation";
+import {
+  ArrowLeft, Mail, Phone, MapPin, Loader2, Pencil, StickyNote, PhoneCall, Wallet,
+  FileText, AlertTriangle, ShieldAlert, Clock, Building2, Hash, CreditCard,
+} from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge, InvoiceStatusBadge, type InvoiceEffectiveStatus } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { StatCard } from "@/components/dashboard/StatCard";
+import { ActivityTimeline } from "@/components/dashboard/customer/ActivityTimeline";
+import { NoteModal } from "@/components/dashboard/customer/NoteModal";
+import { RecordPaymentModal } from "@/components/dashboard/customer/RecordPaymentModal";
+import { EditCustomerModal } from "@/components/dashboard/customer/EditCustomerModal";
 import { formatINR, formatDate } from "@/lib/utils";
-import { api, ApiError, type RiskTier, type RiskBreakdown, type ReminderSettings } from "@/lib/api-client";
+import { api, ApiError, type RiskTier, type RiskBreakdown, type ReminderSettings, type CustomerNoteRow } from "@/lib/api-client";
+import { buildCustomerTimeline } from "@/lib/customer-timeline";
 import { useSession } from "@/components/dashboard/SessionContext";
-import { notFound } from "next/navigation";
 
 const RISK_TONE: Record<RiskTier, "success" | "warning" | "error"> = {
   LOW: "success",
   MEDIUM: "warning",
   HIGH: "error",
 };
+const RISK_BAR_COLOR: Record<RiskTier, string> = { LOW: "#16a34a", MEDIUM: "#d97706", HIGH: "#dc2626" };
 const CAN_MANAGE = ["OWNER", "ADMIN", "FINANCE_MANAGER"];
+const CAN_ACT = ["OWNER", "ADMIN", "FINANCE_MANAGER", "ACCOUNTS_EXECUTIVE"];
+const DISPUTE_TONE: Record<string, "error" | "warning" | "blue" | "success" | "neutral"> = {
+  OPEN: "error",
+  UNDER_REVIEW: "warning",
+  AWAITING_CUSTOMER: "blue",
+  RESOLVED: "success",
+  REJECTED: "neutral",
+};
+
+type CustomerInvoice = { id: string; invoiceNumber: string; invoiceDate: string; dueDate: string; amount: number; allocated: number; outstanding: number; status: InvoiceEffectiveStatus };
+type CustomerPayment = { id: string; amount: number; paymentDate: string; method: string; referenceNumber: string | null; notes: string | null; allocated: number; unallocated: number };
+type CustomerFollowUp = { id: string; invoiceId: string | null; invoiceNumber: string | null; status: string; channel: string; priority: string; promiseToPayDate: string | null; nextAction: string | null; notes: string | null; assignedToName: string | null; lastContactAt: string | null; createdAt: string };
+type CustomerDispute = { id: string; invoiceId: string; invoiceNumber: string | null; category: string; description: string; status: string; assignedToName: string | null; nextActionDate: string | null; resolutionNotes: string | null; createdAt: string };
 
 type CustomerDetail = {
   id: string;
+  code: string;
   businessName: string;
   contactPerson: string;
   phone: string;
   email: string | null;
+  gstin: string | null;
+  billingAddress: string | null;
   city: string | null;
   industry: string | null;
   paymentTermsDays: number;
   creditLimit: number | null;
   notes: string | null;
-  invoices: { id: string; invoiceNumber: string; dueDate: string; outstanding: number; status: InvoiceEffectiveStatus }[];
-  payments: { id: string; referenceNumber: string | null; paymentDate: string; method: string; amount: number }[];
-  followUps: { id: string; channel: string; status: string; nextAction: string | null; lastContactAt: string | null }[];
-  disputes: { id: string; category: string; status: string; description: string; createdAt: string }[];
+  createdAt: string;
+  invoices: CustomerInvoice[];
+  payments: CustomerPayment[];
+  followUps: CustomerFollowUp[];
+  disputes: CustomerDispute[];
   totals: { totalInvoiced: number; totalOutstanding: number; totalOverdue: number };
   riskScore: number;
   riskTier: RiskTier;
   riskBreakdown: RiskBreakdown;
 };
 
+const TABS = ["Overview", "Activities", "Invoices", "Payments", "Follow-ups", "Disputes"] as const;
+type Tab = (typeof TABS)[number];
+
 export default function CustomerProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const session = useSession();
   const canManage = CAN_MANAGE.includes(session.role);
+  const canAct = CAN_ACT.includes(session.role);
+
   const [customer, setCustomer] = useState<CustomerDetail | null>(null);
+  const [notes, setNotes] = useState<CustomerNoteRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [creditLimitInput, setCreditLimitInput] = useState("");
-  const [editingLimit, setEditingLimit] = useState(false);
-  const [savingLimit, setSavingLimit] = useState(false);
+  const [tab, setTab] = useState<Tab>("Overview");
   const [sendingReminder, setSendingReminder] = useState(false);
   const [reminderResult, setReminderResult] = useState<string | null>(null);
   const [remindersEnabled, setRemindersEnabled] = useState<boolean | null>(null);
 
+  const [editOpen, setEditOpen] = useState(false);
+  const [noteModal, setNoteModal] = useState<"NOTE" | "CALL" | null>(null);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+
   function load() {
     api
       .get<CustomerDetail>(`/api/customers/${id}`)
-      .then((c) => { setCustomer(c); setCreditLimitInput(c.creditLimit != null ? String(c.creditLimit) : ""); })
+      .then(setCustomer)
       .catch((err) => setError(err instanceof ApiError ? err.message : "Could not load customer."))
       .finally(() => setLoading(false));
+    api.get<CustomerNoteRow[]>(`/api/customers/${id}/notes`).then(setNotes).catch(() => setNotes([]));
     api
       .get<ReminderSettings>("/api/org/reminder-settings")
       .then((s) => setRemindersEnabled(s.remindersEmailEnabled))
       .catch(() => setRemindersEnabled(null));
   }
   useEffect(load, [id]);
-
-  async function saveCreditLimit() {
-    setSavingLimit(true);
-    try {
-      const updated = await api.patch<{ creditLimit: number | null }>(`/api/customers/${id}`, {
-        creditLimit: creditLimitInput === "" ? null : Number(creditLimitInput),
-      });
-      setCustomer((c) => (c ? { ...c, creditLimit: updated.creditLimit } : c));
-      setEditingLimit(false);
-    } catch (err) {
-      alert(err instanceof ApiError ? err.message : "Could not save credit limit.");
-    } finally {
-      setSavingLimit(false);
-    }
-  }
 
   async function sendReminderNow() {
     setSendingReminder(true);
@@ -105,195 +126,382 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
     return <Card className="p-6 text-sm text-error">{error ?? "Customer not found."}</Card>;
   }
 
+  const initials = customer.businessName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
+
+  const openInvoices = customer.invoices.filter((i) => i.outstanding > 0 && i.status !== "CANCELLED");
+  const pendingFollowUps = customer.followUps.filter((f) => ["PENDING", "SCHEDULED", "ESCALATED"].includes(f.status));
+  const openDisputes = customer.disputes.filter((d) => !["RESOLVED", "REJECTED"].includes(d.status));
+  const lastPayment = customer.payments[0] ?? null;
+
+  const timeline = buildCustomerTimeline({
+    invoices: customer.invoices,
+    payments: customer.payments,
+    followUps: customer.followUps,
+    disputes: customer.disputes,
+    notes,
+  });
+
   return (
     <div className="space-y-6">
       <Link href="/dashboard/customers" className="inline-flex items-center gap-1 text-sm font-medium text-blue hover:underline">
         <ArrowLeft className="h-3.5 w-3.5" /> Back to Customers
       </Link>
 
+      {/* Header */}
       <Card className="p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-navy">{customer.businessName}</h2>
-            <p className="text-sm text-ink-soft">{customer.industry ?? "—"} &middot; Net {customer.paymentTermsDays} terms</p>
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-navy text-lg font-bold text-white">
+              {initials || "?"}
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-bold text-navy">{customer.businessName}</h2>
+                <Badge tone="neutral">{customer.code}</Badge>
+                <Badge tone={RISK_TONE[customer.riskTier]}>{customer.riskTier} risk</Badge>
+              </div>
+              <p className="mt-1 text-sm text-ink-soft">
+                {customer.industry ?? "—"} &middot; {customer.city ?? "—"} &middot; Net {customer.paymentTermsDays} terms
+              </p>
+            </div>
           </div>
-          <div className="flex gap-6 text-right">
-            <div>
-              <p className="text-xs text-ink-soft">Outstanding</p>
-              <p className="text-lg font-bold text-ink">{formatINR(customer.totals.totalOutstanding)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-ink-soft">Overdue</p>
-              <p className="text-lg font-bold text-error">{formatINR(customer.totals.totalOverdue)}</p>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            {canManage && (
+              <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </Button>
+            )}
+            {canAct && (
+              <>
+                <Button variant="outline" size="sm" onClick={() => setNoteModal("NOTE")}>
+                  <StickyNote className="h-3.5 w-3.5" /> Add Note
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setNoteModal("CALL")}>
+                  <PhoneCall className="h-3.5 w-3.5" /> Log Call
+                </Button>
+                <Button size="sm" onClick={() => setPaymentOpen(true)}>
+                  <Wallet className="h-3.5 w-3.5" /> Record Payment
+                </Button>
+              </>
+            )}
           </div>
         </div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-3">
-          {customer.email && <InfoRow icon={Mail} value={customer.email} />}
-          <InfoRow icon={Phone} value={customer.phone} />
-          {customer.city && <InfoRow icon={MapPin} value={customer.city} />}
-        </div>
-        {customer.notes && (
-          <p className="mt-4 rounded-lg bg-bg px-3.5 py-2.5 text-xs text-ink-soft">{customer.notes}</p>
-        )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><h3 className="font-semibold text-ink">Credit Control</h3></CardHeader>
-          <CardBody>
-            {!editingLimit ? (
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs text-ink-soft">Credit limit</p>
-                  <p className="text-lg font-semibold text-ink">
-                    {customer.creditLimit != null ? formatINR(customer.creditLimit) : "No limit set"}
-                  </p>
-                  {customer.creditLimit != null && customer.totals.totalOutstanding > customer.creditLimit && (
-                    <Badge tone="error" className="mt-1">Over credit limit</Badge>
+      {/* KPI row */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard icon={FileText} label="Total Invoiced" value={formatINR(customer.totals.totalInvoiced, { compact: true })} tone="navy" />
+        <StatCard icon={Wallet} label="Outstanding" value={formatINR(customer.totals.totalOutstanding, { compact: true })} tone="warning" />
+        <StatCard icon={AlertTriangle} label="Overdue" value={formatINR(customer.totals.totalOverdue, { compact: true })} tone="error" />
+        <StatCard
+          icon={ShieldAlert}
+          label="Risk Score"
+          value={`${customer.riskScore}/100`}
+          sub={customer.riskTier}
+          tone={RISK_TONE[customer.riskTier]}
+        />
+      </div>
+
+      {/* Tabs + content (left) / sidebar (right) */}
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="min-w-0 space-y-4">
+          <div className="flex gap-1 overflow-x-auto border-b border-border">
+            {TABS.map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className={`whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium transition ${
+                  tab === t ? "border-blue text-blue" : "border-transparent text-ink-soft hover:text-ink"
+                }`}
+              >
+                {t}
+                {t === "Follow-ups" && pendingFollowUps.length > 0 && (
+                  <span className="ml-1.5 rounded-full bg-bg px-1.5 py-0.5 text-xs">{pendingFollowUps.length}</span>
+                )}
+                {t === "Disputes" && openDisputes.length > 0 && (
+                  <span className="ml-1.5 rounded-full bg-bg px-1.5 py-0.5 text-xs">{openDisputes.length}</span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {tab === "Overview" && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <QuickStat label="Open Invoices" value={String(openInvoices.length)} />
+                <QuickStat label="Pending Follow-ups" value={String(pendingFollowUps.length)} />
+                <QuickStat label="Open Disputes" value={String(openDisputes.length)} />
+                <QuickStat label="Last Payment" value={lastPayment ? formatDate(lastPayment.paymentDate) : "—"} />
+              </div>
+              <Card>
+                <CardHeader className="flex items-center justify-between">
+                  <h3 className="font-semibold text-ink">Recent Activity</h3>
+                  {timeline.length > 6 && (
+                    <button onClick={() => setTab("Activities")} className="text-xs font-medium text-blue hover:underline">
+                      View all &rarr;
+                    </button>
                   )}
-                </div>
-                {canManage && (
-                  <Button variant="outline" size="sm" onClick={() => setEditingLimit(true)}>Edit</Button>
-                )}
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  value={creditLimitInput}
-                  onChange={(e) => setCreditLimitInput(e.target.value)}
-                  placeholder="No limit"
-                  className="w-40 rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
-                />
-                <Button size="sm" onClick={saveCreditLimit} disabled={savingLimit}>
-                  {savingLimit ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => setEditingLimit(false)}>Cancel</Button>
-              </div>
-            )}
-          </CardBody>
-        </Card>
+                </CardHeader>
+                <CardBody>
+                  <ActivityTimeline events={timeline.slice(0, 6)} />
+                </CardBody>
+              </Card>
+            </div>
+          )}
 
-        <Card>
-          <CardHeader className="flex items-center justify-between">
-            <h3 className="font-semibold text-ink">Payment Risk Score</h3>
-            <Badge tone={RISK_TONE[customer.riskTier]}>{customer.riskTier} &middot; {customer.riskScore}/100</Badge>
-          </CardHeader>
-          <CardBody className="space-y-2">
-            <p className="text-xs text-ink-soft">
-              Rule-based, not AI — computed live from this customer&rsquo;s own payment history. Every input below is
-              what drives the score.
-            </p>
-            <dl className="grid grid-cols-2 gap-2 text-xs">
-              <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Paid late ratio</dt><dd className="font-medium text-ink">{Math.round(customer.riskBreakdown.paidLateRatio * 100)}%</dd></div>
-              <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Avg days overdue</dt><dd className="font-medium text-ink">{customer.riskBreakdown.avgDaysOverdue}</dd></div>
-              <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Overdue invoices</dt><dd className="font-medium text-ink">{customer.riskBreakdown.overdueInvoiceCount}</dd></div>
-              <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Broken promises</dt><dd className="font-medium text-ink">{customer.riskBreakdown.brokenPromiseCount}</dd></div>
-              {customer.riskBreakdown.creditUtilization !== null && (
-                <div className="flex justify-between border-b border-border py-1 col-span-2"><dt className="text-ink-soft">Credit utilization</dt><dd className="font-medium text-ink">{Math.round(customer.riskBreakdown.creditUtilization * 100)}%</dd></div>
+          {tab === "Activities" && (
+            <Card>
+              <CardHeader><h3 className="font-semibold text-ink">All Activity</h3></CardHeader>
+              <CardBody>
+                <ActivityTimeline events={timeline} />
+              </CardBody>
+            </Card>
+          )}
+
+          {tab === "Invoices" && (
+            <Card>
+              <CardBody className="overflow-x-auto">
+                {customer.invoices.length === 0 ? (
+                  <p className="text-sm text-ink-soft">No invoices yet.</p>
+                ) : (
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-ink-soft">
+                        <th className="pb-2 font-medium">Invoice #</th>
+                        <th className="pb-2 font-medium">Date</th>
+                        <th className="pb-2 font-medium">Due</th>
+                        <th className="pb-2 font-medium text-right">Amount</th>
+                        <th className="pb-2 font-medium text-right">Outstanding</th>
+                        <th className="pb-2 font-medium text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {customer.invoices.map((inv) => (
+                        <tr key={inv.id} className="border-b border-border last:border-0">
+                          <td className="py-2.5 font-medium text-ink">{inv.invoiceNumber}</td>
+                          <td className="py-2.5 text-ink-soft">{formatDate(inv.invoiceDate)}</td>
+                          <td className="py-2.5 text-ink-soft">{formatDate(inv.dueDate)}</td>
+                          <td className="py-2.5 text-right text-ink">{formatINR(inv.amount)}</td>
+                          <td className="py-2.5 text-right font-semibold text-ink">{formatINR(inv.outstanding)}</td>
+                          <td className="py-2.5 text-right"><InvoiceStatusBadge status={inv.status} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </CardBody>
+            </Card>
+          )}
+
+          {tab === "Payments" && (
+            <Card>
+              <CardBody className="overflow-x-auto">
+                {customer.payments.length === 0 ? (
+                  <p className="text-sm text-ink-soft">No payments recorded yet.</p>
+                ) : (
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-ink-soft">
+                        <th className="pb-2 font-medium">Date</th>
+                        <th className="pb-2 font-medium">Method</th>
+                        <th className="pb-2 font-medium">Reference</th>
+                        <th className="pb-2 font-medium text-right">Amount</th>
+                        <th className="pb-2 font-medium text-right">Unallocated</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {customer.payments.map((p) => (
+                        <tr key={p.id} className="border-b border-border last:border-0">
+                          <td className="py-2.5 text-ink-soft">{formatDate(p.paymentDate)}</td>
+                          <td className="py-2.5 text-ink">{p.method.replace(/_/g, " ")}</td>
+                          <td className="py-2.5 text-ink-soft">{p.referenceNumber ?? "—"}</td>
+                          <td className="py-2.5 text-right font-semibold text-success">{formatINR(p.amount)}</td>
+                          <td className="py-2.5 text-right text-ink-soft">
+                            {p.unallocated > 0.01 ? formatINR(p.unallocated) : "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </CardBody>
+            </Card>
+          )}
+
+          {tab === "Follow-ups" && (
+            <div className="space-y-3">
+              {customer.followUps.length === 0 && <Card className="p-6 text-sm text-ink-soft">No follow-ups logged.</Card>}
+              {customer.followUps.map((f) => (
+                <Card key={f.id} className="p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={f.priority === "High" ? "error" : f.priority === "Medium" ? "warning" : "neutral"}>{f.priority} priority</Badge>
+                    <Badge tone="blue">{f.channel.replace(/_/g, " ")}</Badge>
+                    <Badge tone="neutral">{f.status.replace(/_/g, " ")}</Badge>
+                    {f.assignedToName && <Badge tone="neutral">Assigned: {f.assignedToName}</Badge>}
+                  </div>
+                  <p className="mt-2 text-sm text-ink-soft">
+                    {f.invoiceNumber ?? "—"} &middot; Next action: {f.nextAction ?? "—"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink-soft">
+                    Last contact {f.lastContactAt ? formatDate(f.lastContactAt) : "never"}
+                    {f.promiseToPayDate && <> &middot; Promise to pay {formatDate(f.promiseToPayDate)}</>}
+                  </p>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {tab === "Disputes" && (
+            <div className="space-y-3">
+              {customer.disputes.length === 0 && <Card className="p-6 text-sm text-ink-soft">No disputes raised.</Card>}
+              {customer.disputes.map((d) => (
+                <Card key={d.id} className="p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone="neutral">{d.category.replace(/_/g, " ")}</Badge>
+                      <Badge tone={DISPUTE_TONE[d.status] ?? "neutral"}>{d.status.replace(/_/g, " ")}</Badge>
+                      {d.invoiceNumber && <span className="text-sm text-ink-soft">{d.invoiceNumber}</span>}
+                    </div>
+                    <span className="text-xs text-ink-soft">{formatDate(d.createdAt)}</span>
+                  </div>
+                  <p className="mt-2 text-sm text-ink-soft">{d.description}</p>
+                  {d.resolutionNotes && (
+                    <p className="mt-2 rounded-lg bg-bg px-3.5 py-2.5 text-xs text-ink-soft">
+                      <strong className="text-ink">Resolution notes:</strong> {d.resolutionNotes}
+                    </p>
+                  )}
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Sidebar */}
+        <div className="space-y-4">
+          <Card>
+            <CardHeader><h3 className="font-semibold text-ink">Properties</h3></CardHeader>
+            <CardBody className="space-y-2.5 text-sm">
+              <PropertyRow icon={Building2} label="Contact person" value={customer.contactPerson || "—"} />
+              <PropertyRow icon={Phone} label="Phone" value={customer.phone} />
+              {customer.email && <PropertyRow icon={Mail} label="Email" value={customer.email} />}
+              {customer.gstin && <PropertyRow icon={Hash} label="GSTIN" value={customer.gstin} />}
+              {customer.billingAddress && <PropertyRow icon={MapPin} label="Billing address" value={customer.billingAddress} />}
+              <PropertyRow icon={CreditCard} label="Credit limit" value={customer.creditLimit != null ? formatINR(customer.creditLimit) : "No limit set"} />
+              <PropertyRow icon={Clock} label="Customer since" value={formatDate(customer.createdAt)} />
+              {customer.creditLimit != null && customer.totals.totalOutstanding > customer.creditLimit && (
+                <Badge tone="error">Over credit limit</Badge>
               )}
-            </dl>
-            {canManage && (
-              <div className="pt-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={sendReminderNow}
-                  disabled={sendingReminder || remindersEnabled === false}
-                  title={remindersEnabled === false ? "Reminders are turned off for this organization — see Dashboard → Reminders" : undefined}
-                >
-                  {sendingReminder ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send reminder now"}
-                </Button>
-                {remindersEnabled === false && (
-                  <p className="mt-1.5 text-xs text-warning">Reminders are turned off for this organization.</p>
+              {customer.notes && <p className="mt-2 rounded-lg bg-bg px-3 py-2 text-xs text-ink-soft">{customer.notes}</p>}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader><h3 className="font-semibold text-ink">Account Health</h3></CardHeader>
+            <CardBody className="space-y-3">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-bg">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${customer.riskScore}%`, backgroundColor: RISK_BAR_COLOR[customer.riskTier] }}
+                />
+              </div>
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Paid late ratio</dt><dd className="font-medium text-ink">{Math.round(customer.riskBreakdown.paidLateRatio * 100)}%</dd></div>
+                <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Avg days overdue</dt><dd className="font-medium text-ink">{customer.riskBreakdown.avgDaysOverdue}</dd></div>
+                <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Overdue invoices</dt><dd className="font-medium text-ink">{customer.riskBreakdown.overdueInvoiceCount}</dd></div>
+                <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Broken promises</dt><dd className="font-medium text-ink">{customer.riskBreakdown.brokenPromiseCount}</dd></div>
+                {customer.riskBreakdown.creditUtilization !== null && (
+                  <div className="col-span-2 flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Credit utilization</dt><dd className="font-medium text-ink">{Math.round(customer.riskBreakdown.creditUtilization * 100)}%</dd></div>
                 )}
-                {reminderResult && <p className="mt-1.5 text-xs text-ink-soft">{reminderResult}</p>}
-              </div>
-            )}
-          </CardBody>
-        </Card>
+              </dl>
+              {canAct && (
+                <div className="pt-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="w-full"
+                    onClick={sendReminderNow}
+                    disabled={sendingReminder || remindersEnabled === false}
+                    title={remindersEnabled === false ? "Reminders are turned off for this organization — see Dashboard → Reminders" : undefined}
+                  >
+                    {sendingReminder ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send reminder now"}
+                  </Button>
+                  {remindersEnabled === false && <p className="mt-1.5 text-xs text-warning">Reminders are turned off for this organization.</p>}
+                  {reminderResult && <p className="mt-1.5 text-xs text-ink-soft">{reminderResult}</p>}
+                </div>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader><h3 className="font-semibold text-ink">Related Records</h3></CardHeader>
+            <CardBody className="space-y-1">
+              <RelatedLink label="Invoices" count={customer.invoices.length} onClick={() => setTab("Invoices")} />
+              <RelatedLink label="Payments" count={customer.payments.length} onClick={() => setTab("Payments")} />
+              <RelatedLink label="Follow-ups" count={customer.followUps.length} sub={pendingFollowUps.length > 0 ? `${pendingFollowUps.length} pending` : undefined} onClick={() => setTab("Follow-ups")} />
+              <RelatedLink label="Disputes" count={customer.disputes.length} sub={openDisputes.length > 0 ? `${openDisputes.length} open` : undefined} onClick={() => setTab("Disputes")} />
+            </CardBody>
+          </Card>
+        </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><h3 className="font-semibold text-ink">Invoice History</h3></CardHeader>
-          <CardBody className="space-y-3">
-            {customer.invoices.length === 0 && <p className="text-sm text-ink-soft">No invoices yet.</p>}
-            {customer.invoices.map((inv) => (
-              <div key={inv.id} className="flex items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
-                <div>
-                  <p className="text-sm font-medium text-ink">{inv.invoiceNumber}</p>
-                  <p className="text-xs text-ink-soft">Due {formatDate(inv.dueDate)}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-sm font-semibold text-ink">{formatINR(inv.outstanding)}</p>
-                  <InvoiceStatusBadge status={inv.status} />
-                </div>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
+      <EditCustomerModal
+        open={editOpen}
+        customerId={customer.id}
+        customer={customer}
+        onClose={() => setEditOpen(false)}
+        onDone={load}
+      />
+      <NoteModal
+        open={noteModal !== null}
+        mode={noteModal ?? "NOTE"}
+        customerId={customer.id}
+        onClose={() => setNoteModal(null)}
+        onDone={load}
+      />
+      <RecordPaymentModal
+        open={paymentOpen}
+        customerId={customer.id}
+        openInvoices={openInvoices}
+        onClose={() => setPaymentOpen(false)}
+        onDone={load}
+      />
+    </div>
+  );
+}
 
-        <Card>
-          <CardHeader><h3 className="font-semibold text-ink">Payment History</h3></CardHeader>
-          <CardBody className="space-y-3">
-            {customer.payments.length === 0 && <p className="text-sm text-ink-soft">No payments recorded yet.</p>}
-            {customer.payments.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
-                <div>
-                  <p className="text-sm font-medium text-ink">{p.referenceNumber ?? "—"}</p>
-                  <p className="text-xs text-ink-soft">{formatDate(p.paymentDate)} &middot; {p.method}</p>
-                </div>
-                <p className="text-sm font-semibold text-success">{formatINR(p.amount)}</p>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><h3 className="font-semibold text-ink">Follow-up History</h3></CardHeader>
-          <CardBody className="space-y-3">
-            {customer.followUps.length === 0 && <p className="text-sm text-ink-soft">No follow-ups logged.</p>}
-            {customer.followUps.map((f) => (
-              <div key={f.id} className="flex items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
-                <div>
-                  <p className="text-sm text-ink">{f.channel} &middot; {f.status.replace(/_/g, " ")}</p>
-                  <p className="text-xs text-ink-soft">{f.nextAction ?? "—"}</p>
-                </div>
-                <span className="text-xs text-ink-soft">{f.lastContactAt ? formatDate(f.lastContactAt) : "—"}</span>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader><h3 className="font-semibold text-ink">Dispute History</h3></CardHeader>
-          <CardBody className="space-y-3">
-            {customer.disputes.length === 0 && <p className="text-sm text-ink-soft">No disputes raised.</p>}
-            {customer.disputes.map((d) => (
-              <div key={d.id} className="flex items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
-                <div>
-                  <p className="text-sm text-ink">{d.category.replace(/_/g, " ")} &middot; {d.status.replace(/_/g, " ")}</p>
-                  <p className="max-w-xs truncate text-xs text-ink-soft">{d.description}</p>
-                </div>
-                <span className="text-xs text-ink-soft">{formatDate(d.createdAt)}</span>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
+function PropertyRow({ icon: Icon, label, value }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" />
+      <div className="min-w-0">
+        <p className="text-xs text-ink-soft">{label}</p>
+        <p className="truncate text-sm text-ink">{value}</p>
       </div>
     </div>
   );
 }
 
-function InfoRow({ icon: Icon, value }: { icon: React.ComponentType<{ className?: string }>; value: string }) {
+function QuickStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center gap-2 text-sm text-ink-soft">
-      <Icon className="h-4 w-4 shrink-0" /> {value}
+    <div className="rounded-xl border border-border bg-white p-3.5">
+      <p className="text-xs text-ink-soft">{label}</p>
+      <p className="mt-1 text-lg font-bold text-ink">{value}</p>
     </div>
+  );
+}
+
+function RelatedLink({ label, count, sub, onClick }: { label: string; count: number; sub?: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-sm hover:bg-bg">
+      <span className="text-ink">{label}</span>
+      <span className="flex items-center gap-2">
+        {sub && <span className="text-xs text-warning">{sub}</span>}
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-bg px-1.5 text-xs font-semibold text-ink-soft">{count}</span>
+      </span>
+    </button>
   );
 }

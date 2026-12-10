@@ -453,6 +453,37 @@ export const disputeAttachments = pgTable("dispute_attachments", {
 });
 
 // ---------------------------------------------------------------------------
+// Customer notes & calls — the manual, HubSpot-style timeline entries behind
+// the customer 360 page's "Add Note" / "Log Call" actions. Separate from
+// follow_ups (which are actionable collection tasks with a status/priority
+// workflow): these are free-form log entries with no status of their own,
+// merged client-side into one activity timeline alongside invoices,
+// payments, follow-ups and disputes.
+// ---------------------------------------------------------------------------
+
+export const customerNoteTypeEnum = pgEnum("customer_note_type", ["NOTE", "CALL"]);
+
+export const customerNotes = pgTable(
+  "customer_notes",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => users.id),
+    type: customerNoteTypeEnum("type").notNull().default("NOTE"),
+    content: text("content").notNull(),
+    // Only meaningful when type = CALL, e.g. "Connected", "No answer".
+    callOutcome: text("call_outcome"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("customer_notes_org_customer_idx").on(t.organizationId, t.customerId)]
+);
+
+// ---------------------------------------------------------------------------
 // Audit log
 // ---------------------------------------------------------------------------
 

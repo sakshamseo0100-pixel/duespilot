@@ -214,6 +214,17 @@ export type ReminderLogRow = {
   sentAt: string;
 };
 
+export type CustomerNoteRow = {
+  id: string;
+  customerId: string;
+  type: "NOTE" | "CALL";
+  content: string;
+  callOutcome: string | null;
+  authorId: string | null;
+  authorName: string | null;
+  createdAt: string;
+};
+
 export type TeamUserRow = {
   id: string;
   name: string;
