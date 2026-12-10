@@ -48,7 +48,9 @@ const columns = [
 
 export function SiteFooter() {
   const pathname = usePathname();
-  if (pathname?.startsWith("/dashboard")) return null;
+  if (pathname?.startsWith("/dashboard") || pathname?.startsWith("/login") || pathname?.startsWith("/forgot-password")) {
+    return null;
+  }
 
   return (
     <footer className="mt-auto border-t border-border bg-navy text-white">
