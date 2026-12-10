@@ -142,6 +142,27 @@ export type DisputeRow = {
   createdAt: string;
 };
 
+export type ReminderSettings = {
+  remindersEmailEnabled: boolean;
+  reminderUpcomingDays: number;
+  reminderOverdueDays: string; // comma-separated, e.g. "3,7,15,30"
+};
+
+export type ReminderLogRow = {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  customerId: string;
+  customerName: string;
+  type: "UPCOMING" | "OVERDUE";
+  daysOffset: number;
+  channel: string;
+  status: "SENT" | "FAILED" | "SKIPPED";
+  recipientEmail: string | null;
+  errorMessage: string | null;
+  sentAt: string;
+};
+
 export type TeamUserRow = {
   id: string;
   name: string;

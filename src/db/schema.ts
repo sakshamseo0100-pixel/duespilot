@@ -86,6 +86,14 @@ export const disputeStatusEnum = pgEnum("dispute_status", [
   "REJECTED",
 ]);
 
+export const reminderTypeEnum = pgEnum("reminder_type", ["UPCOMING", "OVERDUE"]);
+
+export const reminderStatusEnum = pgEnum("reminder_status", [
+  "SENT",
+  "FAILED",
+  "SKIPPED",
+]);
+
 // ---------------------------------------------------------------------------
 // Organizations & users
 // ---------------------------------------------------------------------------
@@ -132,6 +140,14 @@ export const organizations = pgTable("organizations", {
   // How this organization came to exist: the original hand-seeded demo org,
   // or a real business that signed up through the public /signup flow.
   source: text("source").notNull().default("SEEDED"), // 'SEEDED' | 'SIGNUP'
+  // Automated email reminder configuration (used by the daily
+  // /api/cron/reminders job — see src/lib/reminder-engine.ts). Real delivery
+  // to customers still depends on RESEND_API_KEY + a verified sending
+  // domain; see reminderLogs for per-attempt outcomes including failures.
+  remindersEmailEnabled: boolean("reminders_email_enabled").notNull().default(true),
+  reminderUpcomingDays: integer("reminder_upcoming_days").notNull().default(3),
+  // Comma-separated days-overdue milestones, e.g. "3,7,15,30".
+  reminderOverdueDays: text("reminder_overdue_days").notNull().default("3,7,15,30"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -353,6 +369,41 @@ export const reminderTemplates = pgTable("reminder_templates", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// One row per automated reminder attempt made by the daily cron job
+// (/api/cron/reminders). This is the audit trail that makes the feature
+// honest: a SKIPPED or FAILED row (e.g. "customer has no email on file",
+// or a Resend sandbox-mode rejection because no custom domain is verified
+// yet) is shown in the dashboard exactly like a SENT one, never hidden.
+export const reminderLogs = pgTable(
+  "reminder_logs",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    invoiceId: text("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    type: reminderTypeEnum("type").notNull(),
+    // The milestone this reminder fired for: days before due (UPCOMING) or
+    // days past due (OVERDUE). Used as the idempotency key so the same
+    // invoice/milestone pair never sends twice.
+    daysOffset: integer("days_offset").notNull(),
+    channel: channelEnum("channel").notNull().default("EMAIL"),
+    status: reminderStatusEnum("status").notNull(),
+    recipientEmail: text("recipient_email"),
+    errorMessage: text("error_message"),
+    sentAt: timestamp("sent_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("reminder_logs_org_idx").on(t.organizationId, t.sentAt),
+    index("reminder_logs_invoice_milestone_idx").on(t.invoiceId, t.type, t.daysOffset),
+  ]
+);
 
 // ---------------------------------------------------------------------------
 // Disputes

@@ -5,7 +5,8 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Loader2 } from "lucide-react";
-import { api, ApiError, type InvoiceRow, type CustomerRow, type PaymentRow, type FollowUpRow, type DisputeRow } from "@/lib/api-client";
+import Link from "next/link";
+import { api, ApiError, type InvoiceRow, type CustomerRow, type PaymentRow, type FollowUpRow, type DisputeRow, type ReminderSettings } from "@/lib/api-client";
 import { downloadCsv } from "@/lib/csv";
 import { useSession } from "@/components/dashboard/SessionContext";
 
@@ -42,12 +43,17 @@ export default function SettingsPage() {
     fileStorage: boolean;
     analytics: boolean;
   } | null>(null);
+  const [reminderSettings, setReminderSettings] = useState<ReminderSettings | null>(null);
 
   useEffect(() => {
     api
       .get<typeof integrations>("/api/org/integrations")
       .then(setIntegrations)
       .catch(() => setIntegrations(null));
+    api
+      .get<ReminderSettings>("/api/org/reminder-settings")
+      .then(setReminderSettings)
+      .catch(() => setReminderSettings(null));
   }, []);
 
   async function saveOrgName(e: React.FormEvent) {
@@ -112,13 +118,29 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader><h2 className="font-semibold text-ink">Reminder Preferences</h2></CardHeader>
+        <CardHeader className="flex items-center justify-between">
+          <h2 className="font-semibold text-ink">Reminder Preferences</h2>
+          <Link href="/dashboard/reminders" className="text-xs font-medium text-blue hover:underline">
+            Manage schedule &amp; activity &rarr;
+          </Link>
+        </CardHeader>
         <CardBody>
+          <div className="mb-3 flex items-center justify-between gap-4 border-b border-border py-3">
+            <div>
+              <p className="text-sm font-medium text-ink">Email reminders</p>
+              <p className="text-xs text-ink-soft">
+                {reminderSettings
+                  ? `Real, DB-backed: a daily job emails customers ${reminderSettings.reminderUpcomingDays} day(s) before due, and at ${reminderSettings.reminderOverdueDays.split(",").length} overdue milestone(s).`
+                  : "Loading current schedule…"}
+              </p>
+            </div>
+            <Badge tone={reminderSettings?.remindersEmailEnabled ? "success" : "neutral"}>
+              {reminderSettings ? (reminderSettings.remindersEmailEnabled ? "Enabled" : "Disabled") : "—"}
+            </Badge>
+          </div>
           <p className="mb-2 text-xs text-warning">
-            These toggles reflect intent only — see Integrations below for what must be configured before any
-            reminder actually sends.
+            The toggles below reflect intent only — these channels aren&rsquo;t wired up yet.
           </p>
-          <Toggle label="Email reminders" desc="Send automated email reminders for upcoming and overdue invoices." defaultOn />
           <Toggle label="WhatsApp reminders" desc="Requires the official WhatsApp Business Platform integration to be configured." />
           <Toggle label="Weekly summary email" desc="A weekly outstanding and overdue summary to the finance manager." defaultOn />
           <Toggle label="Promise-to-pay alerts" desc="Notify the assigned user when a promised payment date passes." defaultOn />
@@ -133,7 +155,7 @@ export default function SettingsPage() {
               key: "email" as const,
               name: "Email provider (Resend)",
               env: "RESEND_API_KEY",
-              note: "Currently sends new-signup alerts to the owner. Not yet wired to automated invoice reminders.",
+              note: "Sends new-signup alerts to the owner, and powers automated invoice reminders. Until a custom sending domain is verified in Resend, reminders to customers will log as “Failed” — see Reminders for details.",
             },
             {
               key: "whatsapp" as const,
