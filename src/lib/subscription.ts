@@ -3,7 +3,7 @@
 // module before doing the real work — it is the one place limits are
 // computed and checked, so a direct API call can never bypass what the UI
 // shows.
-import { and, count, eq, gte, inArray } from "drizzle-orm";
+import { and, count, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   organizationSubscriptions,
@@ -14,9 +14,26 @@ import {
 } from "@/db/schema";
 import { PLAN_CATALOG, type PlanKey, type AiAccessLevel } from "@/lib/plans";
 
-// Invoices in any of these statuses count against the plan's invoice limit.
-// PAID and CANCELLED do not — they're no longer "active" receivables.
-const ACTIVE_INVOICE_STATUSES = ["UNPAID", "PARTIALLY_PAID", "OVERDUE", "DISPUTED"] as const;
+// What counts as an "active" invoice against the plan limit: not
+// cancelled, and not fully paid. Importantly, PAID is a status *computed*
+// from payment allocations (see src/lib/invoices.ts computeEffectiveStatus)
+// — it is never written back to the invoices.status column except for the
+// two states a human sets explicitly (CANCELLED, DISPUTED). So this can't
+// just filter on the stored status column; it has to recompute "is this
+// invoice paid off" from its allocations, the same way the rest of the app
+// does, or a fully-paid invoice would wrongly count against the limit
+// forever. DISPUTED always counts as active regardless of payment amount,
+// matching computeEffectiveStatus's own short-circuit.
+const ACTIVE_INVOICE_WHERE = sql`
+  ${invoices.status} != 'CANCELLED'
+  AND ${invoices.status} != 'PAID'
+  AND (
+    ${invoices.status} = 'DISPUTED'
+    OR COALESCE((
+      SELECT SUM(pa.amount) FROM payment_allocations pa WHERE pa.invoice_id = ${invoices.id}
+    ), 0) < ${invoices.amount} - 0.01
+  )
+`;
 
 // A generously high ceiling used only as a fallback for a CUSTOM-plan
 // organization whose custom limit hasn't been set yet (shouldn't normally
@@ -127,12 +144,7 @@ export async function getOrgSubscription(organizationId: string): Promise<OrgSub
     db
       .select({ n: count() })
       .from(invoices)
-      .where(
-        and(
-          eq(invoices.organizationId, organizationId),
-          inArray(invoices.status, ACTIVE_INVOICE_STATUSES)
-        )
-      ),
+      .where(and(eq(invoices.organizationId, organizationId), ACTIVE_INVOICE_WHERE)),
     db
       .select({ n: count() })
       .from(aiUsageLog)
