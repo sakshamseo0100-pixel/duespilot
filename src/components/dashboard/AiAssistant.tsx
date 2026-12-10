@@ -23,6 +23,9 @@ export function AiAssistant() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  // Pulses the launcher until it's opened once, so a first-time visitor
+  // actually notices it — then settles down for good.
+  const [drawAttention, setDrawAttention] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   async function ask(question: string) {
@@ -45,12 +48,16 @@ export function AiAssistant() {
 
   return (
     <>
-      {/* Floating launcher, right-middle of the viewport */}
+      {/* Floating launcher, bottom-right — low enough to stay clear of any
+          dropdown (e.g. the date-range picker) opened near the top of a page */}
       {!open && (
         <button
-          onClick={() => setOpen(true)}
-          className="fixed right-5 top-1/2 z-40 flex -translate-y-1/2 items-center gap-2 rounded-full bg-gradient-to-br from-blue to-indigo-600 px-4 py-3 text-white shadow-lg shadow-blue/30 transition-transform hover:scale-105"
+          onClick={() => { setOpen(true); setDrawAttention(false); }}
+          className="fixed bottom-6 right-5 z-40 flex items-center gap-2 rounded-full bg-gradient-to-br from-blue to-indigo-600 px-4 py-3 text-white shadow-lg shadow-blue/30 transition-transform hover:scale-105"
         >
+          {drawAttention && (
+            <span className="absolute -inset-1 -z-10 animate-ping rounded-full bg-blue/50" />
+          )}
           <Sparkles className="h-5 w-5" />
           <span className="text-sm font-semibold">Ask AI</span>
         </button>
