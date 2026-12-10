@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { ShieldAlert } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { SessionProvider } from "@/components/dashboard/SessionContext";
 import { Sidebar } from "@/components/dashboard/Sidebar";
 import { Topbar } from "@/components/dashboard/Topbar";
 import { WelcomePopup } from "@/components/dashboard/WelcomePopup";
 import { AiAssistant } from "@/components/dashboard/AiAssistant";
+import { SupportSessionBanner } from "@/components/dashboard/SupportSessionBanner";
 
 export const metadata: Metadata = {
   title: {
@@ -21,8 +23,35 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect("/login?next=/dashboard");
   }
 
+  // A suspended organization is blocked entirely — but never for a platform
+  // admin themselves (their own real identity, or a support session
+  // layered onto this org), so DuesPilot's own team can still get in to fix
+  // whatever needs fixing. Nothing here deletes or hides any data; it's
+  // purely a view-time block.
+  if (user.orgStatus === "SUSPENDED" && !user.isPlatformAdmin) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+        <div className="max-w-sm rounded-xl border border-border bg-white p-6 text-center shadow-sm">
+          <ShieldAlert className="mx-auto h-8 w-8 text-error" />
+          <h1 className="mt-3 text-lg font-bold text-navy">Account suspended</h1>
+          <p className="mt-2 text-sm text-ink-soft">
+            {user.organizationName}&rsquo;s DuesPilot account has been suspended. All your data is safe and
+            nothing has been deleted — contact DuesPilot support to resolve this.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <SessionProvider user={user}>
+      {user.supportSession && (
+        <SupportSessionBanner
+          reason={user.supportSession.reason}
+          expiresAt={user.supportSession.expiresAt.toISOString()}
+          homeOrganizationName={user.supportSession.homeOrganizationName}
+        />
+      )}
       <WelcomePopup />
       <AiAssistant />
       <div className="flex min-h-screen bg-bg">

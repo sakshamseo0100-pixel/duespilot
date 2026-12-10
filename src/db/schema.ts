@@ -102,6 +102,8 @@ export const reminderStatusEnum = pgEnum("reminder_status", [
   "SKIPPED",
 ]);
 
+export const orgStatusEnum = pgEnum("org_status", ["ACTIVE", "SUSPENDED"]);
+
 // ---------------------------------------------------------------------------
 // Organizations & users
 // ---------------------------------------------------------------------------
@@ -160,6 +162,15 @@ export const organizations = pgTable("organizations", {
   reminderUpcomingDays: integer("reminder_upcoming_days").notNull().default(3),
   // Comma-separated days-overdue milestones, e.g. "3,7,15,30".
   reminderOverdueDays: text("reminder_overdue_days").notNull().default("3,7,15,30"),
+  // Optional — nothing captures this at signup today, so existing orgs will
+  // show "—" until a human fills it in via Settings. Never fabricated.
+  phone: text("phone"),
+  // Super Admin account control (see src/lib/admin.ts). SUSPENDED blocks
+  // every non-platform-admin user of this org from the dashboard and its
+  // APIs — it never deletes or hides any customer/invoice/payment data.
+  status: orgStatusEnum("status").notNull().default("ACTIVE"),
+  suspendedAt: timestamp("suspended_at"),
+  suspendedReason: text("suspended_reason"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -184,6 +195,10 @@ export const users = pgTable(
     // role) — grants access to the cross-organization /dashboard/platform
     // view. Set manually; there is no self-service way to become one.
     isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
+    // Set on every successful password or Google login (not on every
+    // request) — shown on the Super Admin businesses list. Null until the
+    // first login after this column was added.
+    lastLoginAt: timestamp("last_login_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -594,6 +609,144 @@ export const billingInvoices = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [index("billing_invoices_org_idx").on(t.organizationId)]
+);
+
+// ---------------------------------------------------------------------------
+// Super Admin: platform admins, temporary entitlement grants, support
+// access, and the admin-specific audit trail.
+//
+// Nothing here ever edits organization_subscriptions / subscription_events
+// (the purchased plan) or billing_invoices (real receipts). A Super Admin
+// grant lives entirely in organisation_entitlements and is always
+// additional, always time-boxed, and never recorded as a payment.
+// ---------------------------------------------------------------------------
+
+// A small, extensible catalog of admin roles rather than a hardcoded enum —
+// a new role can be added later with one insert, no migration. Seeded with
+// SUPER_ADMIN and SUPPORT_AGENT.
+export const adminRoles = pgTable("admin_roles", {
+  id: text("id").primaryKey(), // e.g. 'SUPER_ADMIN'
+  label: text("label").notNull(),
+  description: text("description").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+// Who is a DuesPilot platform admin. This — not users.isPlatformAdmin — is
+// now the source of truth; that boolean column is kept in sync only for
+// backward-compatible display. Nobody can create a row here through any
+// public or in-app flow; see scripts/provision-super-admin or the
+// Admins > "Add admin" action (SUPER_ADMIN-only, itself audited).
+export const platformAdmins = pgTable(
+  "platform_admins",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .unique()
+      .references(() => users.id),
+    roleId: text("role_id")
+      .notNull()
+      .references(() => adminRoles.id),
+    grantedByUserId: text("granted_by_user_id").references(() => users.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    // Soft-revoke rather than delete, so "who used to be an admin" stays
+    // answerable from the audit trail.
+    revokedAt: timestamp("revoked_at"),
+    revokedByUserId: text("revoked_by_user_id").references(() => users.id),
+  },
+  (t) => [index("platform_admins_user_idx").on(t.userId)]
+);
+
+// The one active temporary grant for an organization (upsert in place,
+// mirroring organization_subscriptions' own pattern). Always additional to
+// — never a replacement for — the purchased plan in
+// organization_subscriptions. See src/lib/subscription.ts for how the two
+// are merged into one effective set of limits/features.
+export const organisationEntitlements = pgTable(
+  "organisation_entitlements",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .unique()
+      .references(() => organizations.id),
+    // Purely descriptive — drives the "Additional Access: Growth features"
+    // label in the UI. Independent of featureKeys below; an admin can grant
+    // a plan-equivalent bundle, specific feature keys, or both.
+    grantedPlanEquivalent: planKeyEnum("granted_plan_equivalent"),
+    // Feature keys this grant unlocks regardless of the purchased plan. See
+    // FEATURE_KEYS in src/lib/plans.ts for the closed set.
+    featureKeys: text("feature_keys").array().notNull().default([]),
+    additionalCustomerLimit: integer("additional_customer_limit"),
+    additionalInvoiceLimit: integer("additional_invoice_limit"),
+    additionalAiMonthlyAllowance: integer("additional_ai_monthly_allowance"),
+    reason: text("reason").notNull(),
+    grantedByUserId: text("granted_by_user_id")
+      .notNull()
+      .references(() => users.id),
+    startsAt: timestamp("starts_at").notNull().defaultNow(),
+    expiresAt: timestamp("expires_at").notNull(),
+    // Set when a Super Admin ends it early, or by the daily sweep once
+    // expiresAt has passed (see src/app/api/cron/reminders/route.ts, which
+    // also sweeps entitlement/support-session expiry).
+    revokedAt: timestamp("revoked_at"),
+    revokedByUserId: text("revoked_by_user_id").references(() => users.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("org_entitlements_org_idx").on(t.organizationId)]
+);
+
+// A time-limited "act as this organization" session for troubleshooting.
+// Never touches the customer's password and never creates a user row —
+// while active, the admin's own identity is layered onto the target
+// organization's context (see getCurrentUser() in src/lib/auth.ts), always
+// visibly, via the banner rendered in src/app/dashboard/layout.tsx.
+export const supportAccessSessions = pgTable(
+  "support_access_sessions",
+  {
+    id: id(),
+    adminUserId: text("admin_user_id")
+      .notNull()
+      .references(() => users.id),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    reason: text("reason").notNull(),
+    startedAt: timestamp("started_at").notNull().defaultNow(),
+    expiresAt: timestamp("expires_at").notNull(),
+    // Set either by the explicit "End support access" action or by the
+    // daily sweep once expiresAt has passed.
+    endedAt: timestamp("ended_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("support_sessions_admin_idx").on(t.adminUserId),
+    index("support_sessions_org_idx").on(t.organizationId),
+  ]
+);
+
+// Every Super Admin action, whether it targets one organization or is
+// platform-level (targetOrganizationId null — e.g. adding another admin).
+// Separate from audit_logs (which is per-organization and written by an
+// org's own users) so the two trails never mix.
+export const adminAuditLogs = pgTable(
+  "admin_audit_logs",
+  {
+    id: id(),
+    adminUserId: text("admin_user_id")
+      .notNull()
+      .references(() => users.id),
+    targetOrganizationId: text("target_organization_id").references(() => organizations.id),
+    action: text("action").notNull(),
+    detail: text("detail"),
+    metadata: text("metadata"), // JSON-encoded extra context, when useful
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("admin_audit_admin_idx").on(t.adminUserId),
+    index("admin_audit_org_idx").on(t.targetOrganizationId),
+  ]
 );
 
 // ---------------------------------------------------------------------------

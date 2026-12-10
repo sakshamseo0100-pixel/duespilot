@@ -34,6 +34,7 @@ export default function SettingsPage() {
   const session = useSession();
   const canManage = CAN_MANAGE.includes(session.role);
   const [orgName, setOrgName] = useState(session.organizationName);
+  const [orgPhone, setOrgPhone] = useState("");
   const [savingOrg, setSavingOrg] = useState(false);
   const [orgSaved, setOrgSaved] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -54,6 +55,10 @@ export default function SettingsPage() {
       .get<ReminderSettings>("/api/org/reminder-settings")
       .then(setReminderSettings)
       .catch(() => setReminderSettings(null));
+    api
+      .get<{ name: string | null; phone: string | null }>("/api/org")
+      .then((d) => setOrgPhone(d.phone ?? ""))
+      .catch(() => {});
   }, []);
 
   async function saveOrgName(e: React.FormEvent) {
@@ -61,7 +66,7 @@ export default function SettingsPage() {
     setSavingOrg(true);
     setOrgSaved(false);
     try {
-      await api.patch("/api/org", { name: orgName });
+      await api.patch("/api/org", { name: orgName, phone: orgPhone });
       setOrgSaved(true);
     } catch (err) {
       alert(err instanceof ApiError ? err.message : "Could not save.");
@@ -104,6 +109,17 @@ export default function SettingsPage() {
                 disabled={!canManage}
                 className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm disabled:bg-bg disabled:text-ink-soft"
               />
+            </label>
+            <label className="block text-sm sm:col-span-2">
+              <span className="font-medium text-ink">Phone number</span>
+              <input
+                value={orgPhone}
+                onChange={(e) => { setOrgPhone(e.target.value); setOrgSaved(false); }}
+                disabled={!canManage}
+                placeholder="e.g. +91 98765 43210"
+                className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm disabled:bg-bg disabled:text-ink-soft"
+              />
+              <span className="mt-1 block text-xs text-ink-soft">Shown to the DuesPilot team only.</span>
             </label>
             {canManage && (
               <div className="sm:col-span-2">

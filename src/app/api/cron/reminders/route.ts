@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runReminderSweep } from "@/lib/reminder-engine";
+import { sweepExpiredAdminGrants } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const result = await runReminderSweep();
-    return NextResponse.json({ ok: true, ...result });
+    // Expires lapsed Super Admin grants/support sessions and records it to
+    // admin_audit_logs — the limits/sessions themselves already stop having
+    // effect the instant they lapse (checked live on every read), so this
+    // is only about writing the audit record the spec asks for.
+    const adminSweep = await sweepExpiredAdminGrants();
+    return NextResponse.json({ ok: true, ...result, adminSweep });
   } catch (err) {
     console.error("[cron/reminders] sweep failed:", err);
     return NextResponse.json(

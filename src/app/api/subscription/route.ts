@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { billingInvoices, subscriptionEvents } from "@/db/schema";
 import { getCurrentUser, requireRole, CAN_MANAGE_TEAM } from "@/lib/auth";
 import { errorResponse, ValidationError } from "@/lib/api-helpers";
-import { getOrgSubscription, changePlan } from "@/lib/subscription";
+import { getOrgSubscription, changePlan, hasFeature } from "@/lib/subscription";
 import type { PlanKey } from "@/lib/plans";
 
 export async function GET() {
@@ -12,7 +12,7 @@ export async function GET() {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
 
-    const [sub, billingHistory, planHistory] = await Promise.all([
+    const [sub, billingHistory, planHistory, advancedAnalyticsEnabled] = await Promise.all([
       getOrgSubscription(user.organizationId),
       db
         .select()
@@ -26,9 +26,10 @@ export async function GET() {
         .where(eq(subscriptionEvents.organizationId, user.organizationId))
         .orderBy(desc(subscriptionEvents.createdAt))
         .limit(10),
+      hasFeature(user.organizationId, "ADVANCED_ANALYTICS"),
     ]);
 
-    return NextResponse.json({ ...sub, billingHistory, planHistory });
+    return NextResponse.json({ ...sub, billingHistory, planHistory, advancedAnalyticsEnabled });
   } catch (err) {
     return errorResponse(err);
   }

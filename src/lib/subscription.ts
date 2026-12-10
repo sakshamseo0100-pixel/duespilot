@@ -12,7 +12,8 @@ import {
   aiUsageLog,
   subscriptionEvents,
 } from "@/db/schema";
-import { PLAN_CATALOG, type PlanKey, type AiAccessLevel } from "@/lib/plans";
+import { PLAN_CATALOG, type PlanKey, type AiAccessLevel, type FeatureKey } from "@/lib/plans";
+import { getActiveEntitlement } from "@/lib/admin";
 
 // What counts as an "active" invoice against the plan limit: not
 // cancelled, and not fully paid. Importantly, PAID is a status *computed*
@@ -54,14 +55,36 @@ export type UsageSnapshot = {
   aiThisMonth: number;
 };
 
+export type ActiveOverride = {
+  grantedPlanEquivalent: PlanKey | null;
+  featureKeys: FeatureKey[];
+  additionalCustomerLimit: number | null;
+  additionalInvoiceLimit: number | null;
+  additionalAiMonthlyAllowance: number | null;
+  reason: string;
+  expiresAt: Date;
+};
+
 export type OrgSubscription = {
   organizationId: string;
+  // The plan the organization actually purchased — never changed by a
+  // Super Admin grant. See purchasedPlan vs. limits below: limits may be
+  // higher than what purchasedPlan alone would give, because of
+  // activeOverride, but purchasedPlan itself is always the ground truth for
+  // billing.
   planKey: PlanKey;
   status: "ACTIVE" | "PAST_DUE" | "CANCELLED";
+  // Final, merged limits/AI access actually in effect right now — purchased
+  // plan plus any active Super Admin override layered on top. Never lower
+  // than the purchased plan alone would give.
   limits: EffectiveLimits;
   usage: UsageSnapshot;
   currentPeriodStart: Date | null;
   currentPeriodEnd: Date | null;
+  // Present only while a non-expired, non-revoked Super Admin grant exists
+  // for this org. Null the instant it expires or is revoked — nothing here
+  // ever edits the purchased plan above.
+  activeOverride: ActiveOverride | null;
 };
 
 export class LimitExceededError extends Error {
@@ -153,11 +176,59 @@ export async function getOrgSubscription(organizationId: string): Promise<OrgSub
       ),
   ]);
 
+  const planLimits = effectiveLimitsFor(sub.planKey, sub);
+
+  // Layer any active Super Admin grant on top. Always additive — an
+  // override can only raise a limit or add AI access, never lower what the
+  // purchased plan already gives, and it never changes sub.planKey itself.
+  const override = await getActiveEntitlement(organizationId);
+  let limits = planLimits;
+  let activeOverride: ActiveOverride | null = null;
+  if (override) {
+    const overrideFeatureKeys = (override.featureKeys ?? []) as FeatureKey[];
+    const grantedPlan = override.grantedPlanEquivalent as PlanKey | null;
+    const grantedPlanLimits = grantedPlan ? effectiveLimitsFor(grantedPlan, sub) : null;
+
+    const customerLimit = Math.max(
+      planLimits.customerLimit,
+      grantedPlanLimits?.customerLimit ?? 0,
+      planLimits.customerLimit + (override.additionalCustomerLimit ?? 0)
+    );
+    const invoiceLimit = Math.max(
+      planLimits.invoiceLimit,
+      grantedPlanLimits?.invoiceLimit ?? 0,
+      planLimits.invoiceLimit + (override.additionalInvoiceLimit ?? 0)
+    );
+    const aiMonthlyAllowance = Math.max(
+      planLimits.aiMonthlyAllowance,
+      grantedPlanLimits?.aiMonthlyAllowance ?? 0,
+      planLimits.aiMonthlyAllowance + (override.additionalAiMonthlyAllowance ?? 0)
+    );
+    // AI access level only ever goes up, never down: NONE < LIMITED < FULL.
+    const AI_RANK: Record<AiAccessLevel, number> = { NONE: 0, LIMITED: 1, FULL: 2, CUSTOM: 3 };
+    const grantImpliesAi =
+      overrideFeatureKeys.length > 0 || aiMonthlyAllowance > planLimits.aiMonthlyAllowance;
+    const candidateAiAccess: AiAccessLevel = grantedPlanLimits?.aiAccess ?? (grantImpliesAi ? "LIMITED" : "NONE");
+    const aiAccess =
+      AI_RANK[candidateAiAccess] > AI_RANK[planLimits.aiAccess] ? candidateAiAccess : planLimits.aiAccess;
+
+    limits = { customerLimit, invoiceLimit, aiAccess, aiMonthlyAllowance };
+    activeOverride = {
+      grantedPlanEquivalent: grantedPlan,
+      featureKeys: overrideFeatureKeys,
+      additionalCustomerLimit: override.additionalCustomerLimit,
+      additionalInvoiceLimit: override.additionalInvoiceLimit,
+      additionalAiMonthlyAllowance: override.additionalAiMonthlyAllowance,
+      reason: override.reason,
+      expiresAt: override.expiresAt,
+    };
+  }
+
   return {
     organizationId,
     planKey: sub.planKey,
     status: sub.status,
-    limits: effectiveLimitsFor(sub.planKey, sub),
+    limits,
     usage: {
       customers: customerCountRow?.n ?? 0,
       activeInvoices: invoiceCountRow?.n ?? 0,
@@ -165,7 +236,27 @@ export async function getOrgSubscription(organizationId: string): Promise<OrgSub
     },
     currentPeriodStart: sub.currentPeriodStart,
     currentPeriodEnd: sub.currentPeriodEnd,
+    activeOverride,
   };
+}
+
+// Used by any page/route that gates one specific feature (today: the
+// Reports page's advanced-analytics section). Checks the purchased plan's
+// own feature access first (nothing here downgrades what a plan already
+// includes), then any active Super Admin grant.
+export async function hasFeature(organizationId: string, feature: FeatureKey): Promise<boolean> {
+  if (feature === "ADVANCED_ANALYTICS") {
+    const sub = await getOrgSubscription(organizationId);
+    // Growth and Custom both include "Advanced analytics" per the plan
+    // catalog's own feature list.
+    if (sub.planKey === "GROWTH" || sub.planKey === "CUSTOM") return true;
+  }
+  const override = await getActiveEntitlement(organizationId);
+  if (!override) return false;
+  if (override.grantedPlanEquivalent === "GROWTH" || override.grantedPlanEquivalent === "CUSTOM") {
+    if (feature === "ADVANCED_ANALYTICS") return true;
+  }
+  return ((override.featureKeys ?? []) as FeatureKey[]).includes(feature);
 }
 
 // Call before inserting `additional` more rows of the given resource.

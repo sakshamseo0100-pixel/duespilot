@@ -9,6 +9,7 @@
     "lint": "eslint",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx scripts/seed.ts",
+    "db:provision-super-admin": "tsx scripts/provision-super-admin.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {

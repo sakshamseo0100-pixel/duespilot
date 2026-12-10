@@ -14,7 +14,6 @@ import {
   UsersRound,
   Settings,
   ExternalLink,
-  Building2,
   ListOrdered,
   CreditCard,
 } from "lucide-react";
@@ -36,12 +35,15 @@ const nav = [
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
-const platformNavItem = { label: "Platform", href: "/dashboard/platform", icon: Building2 };
-
 export function Sidebar({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
   const pathname = usePathname();
   const session = useSession();
-  const items = session.isPlatformAdmin ? [...nav, platformNavItem] : nav;
+  // Platform admins manage every organization from the separate /admin
+  // shell now, not a tab bolted onto the customer dashboard nav — see
+  // src/app/admin. A small link back there is enough; it isn't shown while
+  // a support session has this admin viewing as this org (the banner above
+  // already covers that case).
+  const items = nav;
   return (
     <aside className={cn("flex h-full w-64 shrink-0 flex-col border-r border-border bg-navy text-white", className)}>
       <Link href="/" className="flex items-center gap-2 px-5 py-5 font-bold">
@@ -68,6 +70,14 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
         })}
       </nav>
       <div className="border-t border-white/10 p-3">
+        {session.isPlatformAdmin && !session.supportSession && (
+          <Link
+            href="/admin"
+            className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-medium text-white/60 hover:bg-white/5 hover:text-white"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" /> Admin panel
+          </Link>
+        )}
         <Link
           href="/"
           className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-medium text-white/60 hover:bg-white/5 hover:text-white"

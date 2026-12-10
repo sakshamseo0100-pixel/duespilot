@@ -110,6 +110,7 @@ export async function GET(req: NextRequest) {
   }
 
   await createSession(user.id);
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
 
   const res = NextResponse.redirect(`${origin}/dashboard`);
   res.cookies.delete(STATE_COOKIE);

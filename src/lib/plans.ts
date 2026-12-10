@@ -122,3 +122,50 @@ export function planDisplayName(plan: PlanKey): string {
   if (plan === "CUSTOM") return CUSTOM_PLAN_DISPLAY.name;
   return PLAN_CATALOG[plan].name;
 }
+
+// Closed set of individually grantable features for the Super Admin "Grant
+// Access" tool (src/app/admin/businesses/[id]). Two of these are already
+// enforced server-side through other mechanisms (AI access is gated by
+// aiAccess/aiMonthlyAllowance, not this list) — ADVANCED_ANALYTICS gates a
+// real, distinct section of the Reports page. The rest are modeled, stored,
+// granted and expired correctly, and show up on the org's own billing page,
+// but have no separate basic/advanced code path to restrict yet, so
+// granting them does not change product behaviour today. enforced: false is
+// an honest marker of that gap, not a bug — see the Super Admin build's
+// final report for the plan to close it feature by feature.
+export type FeatureKey =
+  | "ADVANCED_ANALYTICS"
+  | "ADVANCED_REPORTS"
+  | "CUSTOMER_INTELLIGENCE"
+  | "FOLLOWUP_AUTOMATION"
+  | "ADVANCED_INVOICE_MANAGEMENT";
+
+export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: string; enforced: boolean }> = {
+  ADVANCED_ANALYTICS: {
+    label: "Advanced analytics",
+    description: "Customer concentration & risk-distribution breakdown on the Reports page.",
+    enforced: true,
+  },
+  ADVANCED_REPORTS: {
+    label: "Advanced reports",
+    description: "Extended ageing and receivables reporting.",
+    enforced: false,
+  },
+  CUSTOMER_INTELLIGENCE: {
+    label: "Customer intelligence",
+    description: "Customer payment-behaviour insights.",
+    enforced: false,
+  },
+  FOLLOWUP_AUTOMATION: {
+    label: "Follow-up automation",
+    description: "Automated follow-up workflows.",
+    enforced: false,
+  },
+  ADVANCED_INVOICE_MANAGEMENT: {
+    label: "Advanced invoice management",
+    description: "Extended invoice workflow tooling.",
+    enforced: false,
+  },
+};
+
+export const FEATURE_KEYS: FeatureKey[] = Object.keys(FEATURE_CATALOG) as FeatureKey[];

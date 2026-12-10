@@ -67,6 +67,7 @@ export async function POST(req: NextRequest) {
   if (!ok) return genericError;
 
   await createSession(user.id);
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
 
   return NextResponse.json({
     id: user.id,

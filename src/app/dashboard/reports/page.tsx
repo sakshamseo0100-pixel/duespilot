@@ -9,6 +9,8 @@ import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend,
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid,
 } from "recharts";
+import Link from "next/link";
+import { Lock } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { formatINR, formatDate } from "@/lib/utils";
@@ -64,6 +66,9 @@ export default function ReportsPage() {
   const [activityLoading, setActivityLoading] = useState(true);
   const [metrics, setMetrics] = useState<Set<MetricKey>>(new Set(ALL_METRICS));
   const [chartType, setChartType] = useState<"bar" | "line">("bar");
+  // Server-verified — never trust a client-side flag for what's actually a
+  // Growth/Custom-plan feature (or an active Super Admin grant of it).
+  const [advancedAnalyticsEnabled, setAdvancedAnalyticsEnabled] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -71,11 +76,13 @@ export default function ReportsPage() {
       api.get<CustomerRow[]>("/api/customers"),
       api.get<FollowUpRow[]>("/api/followups"),
       api.get<DisputeRow[]>("/api/disputes"),
-    ]).then(([inv, cust, fu, disp]) => {
+      api.get<{ advancedAnalyticsEnabled: boolean }>("/api/subscription"),
+    ]).then(([inv, cust, fu, disp, sub]) => {
       setInvoices(inv);
       setCustomers(cust);
       setFollowUps(fu);
       setDisputes(disp);
+      setAdvancedAnalyticsEnabled(sub.advancedAnalyticsEnabled);
       setLoading(false);
     });
   }, []);
@@ -428,6 +435,18 @@ export default function ReportsPage() {
 
         <Card>
           <CardHeader><h2 className="font-semibold text-ink">Customer Risk &amp; Concentration</h2></CardHeader>
+          {!advancedAnalyticsEnabled ? (
+            <CardBody className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+              <Lock className="h-6 w-6 text-ink-soft" />
+              <p className="text-sm font-medium text-ink">Advanced Analytics is a Growth-plan feature</p>
+              <p className="max-w-xs text-xs text-ink-soft">
+                Customer risk tiers and outstanding concentration unlock on Growth, or with a temporary grant from DuesPilot.
+              </p>
+              <Link href="/dashboard/billing" className="mt-1 text-xs font-semibold text-blue hover:underline">
+                View plans →
+              </Link>
+            </CardBody>
+          ) : (
           <CardBody className="space-y-5">
             <div className="flex items-center gap-4">
               <ResponsiveContainer width={140} height={140}>
@@ -470,6 +489,7 @@ export default function ReportsPage() {
               </div>
             )}
           </CardBody>
+          )}
         </Card>
       </div>
 
