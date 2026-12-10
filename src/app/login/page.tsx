@@ -6,6 +6,9 @@ import { LoginForm } from "./LoginForm";
 export const metadata: Metadata = {
   title: "Login",
   description: "Log in to your DuesPilot account.",
+  // A login form has no unique content for search and nothing crawlable
+  // behind it, so it shouldn't be indexed or have its links followed.
+  robots: { index: false, follow: false },
 };
 
 export default function LoginPage() {

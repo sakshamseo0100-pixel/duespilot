@@ -1,8 +1,7 @@
 import type { MetadataRoute } from "next";
 import { solutions } from "@/lib/solutions-data";
 import { articles } from "@/lib/resources-data";
-
-const SITE_URL = "https://duespilot.in";
+import { SITE_URL } from "@/lib/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticRoutes = [
@@ -15,10 +14,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/about",
     "/contact",
     "/resources",
-    "/login",
+    "/signup",
     "/legal/privacy-policy",
     "/legal/terms-of-service",
     "/legal/data-retention",
+    // /login and everything under /dashboard are intentionally excluded —
+    // they're noindex (see robots metadata on those pages) and have no
+    // SEO value, so they shouldn't be submitted to search engines.
   ].map((route) => ({
     url: `${SITE_URL}${route}`,
     lastModified: new Date(),
