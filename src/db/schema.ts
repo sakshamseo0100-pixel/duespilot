@@ -108,11 +108,15 @@ export const demoRequests = pgTable("demo_requests", {
   phone: text("phone").notNull(),
   industry: text("industry").notNull(),
   city: text("city").notNull(),
-  monthlyInvoiceVolume: text("monthly_invoice_volume").notNull(),
-  estimatedOutstanding: text("estimated_outstanding").notNull(),
-  currentAccountingSoftware: text("current_accounting_software").notNull(),
-  mainChallenge: text("main_challenge").notNull(),
-  preferredContactMethod: text("preferred_contact_method").notNull(),
+  // These five used to be required fields on the public demo-request form.
+  // The form was trimmed down to reduce friction, so they're now nullable —
+  // kept (not dropped) so existing leads collected before the trim still
+  // show their original answers in the internal leads dashboard.
+  monthlyInvoiceVolume: text("monthly_invoice_volume"),
+  estimatedOutstanding: text("estimated_outstanding"),
+  currentAccountingSoftware: text("current_accounting_software"),
+  mainChallenge: text("main_challenge"),
+  preferredContactMethod: text("preferred_contact_method"),
   message: text("message"),
   status: text("status").notNull().default("NEW"), // 'NEW' | 'CONTACTED' | 'CONVERTED' | 'DISMISSED'
   createdAt: timestamp("created_at").notNull().defaultNow(),

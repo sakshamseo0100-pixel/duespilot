@@ -32,9 +32,8 @@ export default function ContactPage() {
             </div>
             <Card className="mt-8 p-5">
               <p className="text-xs text-ink-soft">
-                Submitted leads are validated here but not yet connected to a live CRM or database in
-                this environment — see the deployment notes for what&rsquo;s required to connect a
-                real backend.
+                Submitted leads are saved to our database and reviewed by the DuesPilot team —
+                they&rsquo;re not yet synced to an external CRM.
               </p>
             </Card>
           </div>

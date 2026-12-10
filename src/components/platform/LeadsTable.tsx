@@ -12,11 +12,13 @@ type Lead = {
   phone: string;
   industry: string;
   city: string;
-  monthlyInvoiceVolume: string;
-  estimatedOutstanding: string;
-  currentAccountingSoftware: string;
-  mainChallenge: string;
-  preferredContactMethod: string;
+  // No longer asked on the public form — null on leads submitted since the
+  // form was trimmed; older leads still have their original answers.
+  monthlyInvoiceVolume: string | null;
+  estimatedOutstanding: string | null;
+  currentAccountingSoftware: string | null;
+  mainChallenge: string | null;
+  preferredContactMethod: string | null;
   message: string | null;
   status: "NEW" | "CONTACTED" | "CONVERTED" | "DISMISSED";
   createdAt: string;
@@ -112,11 +114,11 @@ export function LeadsTable() {
                       <td colSpan={5} className="px-4 py-3 text-xs text-ink-soft">
                         <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
                           <div><span className="font-semibold text-ink">Industry:</span> {l.industry}</div>
-                          <div><span className="font-semibold text-ink">Monthly invoices:</span> {l.monthlyInvoiceVolume}</div>
-                          <div><span className="font-semibold text-ink">Outstanding:</span> {l.estimatedOutstanding}</div>
-                          <div><span className="font-semibold text-ink">Current software:</span> {l.currentAccountingSoftware}</div>
-                          <div><span className="font-semibold text-ink">Prefers:</span> {l.preferredContactMethod}</div>
-                          <div><span className="font-semibold text-ink">Main challenge:</span> {l.mainChallenge}</div>
+                          {l.monthlyInvoiceVolume && <div><span className="font-semibold text-ink">Monthly invoices:</span> {l.monthlyInvoiceVolume}</div>}
+                          {l.estimatedOutstanding && <div><span className="font-semibold text-ink">Outstanding:</span> {l.estimatedOutstanding}</div>}
+                          {l.currentAccountingSoftware && <div><span className="font-semibold text-ink">Current software:</span> {l.currentAccountingSoftware}</div>}
+                          {l.preferredContactMethod && <div><span className="font-semibold text-ink">Prefers:</span> {l.preferredContactMethod}</div>}
+                          {l.mainChallenge && <div><span className="font-semibold text-ink">Main challenge:</span> {l.mainChallenge}</div>}
                         </div>
                         {l.message && (
                           <div className="mt-2">

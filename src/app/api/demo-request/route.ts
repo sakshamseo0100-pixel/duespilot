@@ -9,11 +9,15 @@ type DemoRequestPayload = {
   phone: string;
   industry: string;
   city: string;
-  monthlyInvoiceVolume: string;
-  estimatedOutstanding: string;
-  currentAccountingSoftware: string;
-  mainChallenge: string;
-  preferredContactMethod: string;
+  // No longer collected on the public form (trimmed to reduce friction) —
+  // kept optional here so older form payloads cached in a browser tab
+  // during deploy don't suddenly fail, and so the fields stay nullable in
+  // the DB rather than requiring a value that no longer exists in the UI.
+  monthlyInvoiceVolume?: string;
+  estimatedOutstanding?: string;
+  currentAccountingSoftware?: string;
+  mainChallenge?: string;
+  preferredContactMethod?: string;
   message?: string;
 };
 
@@ -24,11 +28,6 @@ const REQUIRED_FIELDS: (keyof DemoRequestPayload)[] = [
   "phone",
   "industry",
   "city",
-  "monthlyInvoiceVolume",
-  "estimatedOutstanding",
-  "currentAccountingSoftware",
-  "mainChallenge",
-  "preferredContactMethod",
 ];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -65,11 +64,11 @@ export async function POST(request: NextRequest) {
     phone: body.phone!,
     industry: body.industry!,
     city: body.city!,
-    monthlyInvoiceVolume: body.monthlyInvoiceVolume!,
-    estimatedOutstanding: body.estimatedOutstanding!,
-    currentAccountingSoftware: body.currentAccountingSoftware!,
-    mainChallenge: body.mainChallenge!,
-    preferredContactMethod: body.preferredContactMethod!,
+    monthlyInvoiceVolume: body.monthlyInvoiceVolume ? String(body.monthlyInvoiceVolume) : null,
+    estimatedOutstanding: body.estimatedOutstanding ? String(body.estimatedOutstanding) : null,
+    currentAccountingSoftware: body.currentAccountingSoftware ? String(body.currentAccountingSoftware) : null,
+    mainChallenge: body.mainChallenge ? String(body.mainChallenge) : null,
+    preferredContactMethod: body.preferredContactMethod ? String(body.preferredContactMethod) : null,
     message: body.message ? String(body.message) : null,
   });
 

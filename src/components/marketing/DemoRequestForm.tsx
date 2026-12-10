@@ -15,17 +15,6 @@ const INDUSTRIES = [
   "Building Material Supplier",
   "Other",
 ];
-const INVOICE_VOLUMES = ["Under 50", "50–150", "150–500", "500–1,000", "1,000+"];
-const OUTSTANDING_RANGES = [
-  "Under ₹10 lakh",
-  "₹10–50 lakh",
-  "₹50 lakh – ₹1 crore",
-  "₹1–5 crore",
-  "Above ₹5 crore",
-];
-const ACCOUNTING_SOFTWARE = ["Tally", "Zoho Books", "Busy", "Marg", "Excel only", "Other / None"];
-const CONTACT_METHODS = ["Phone Call", "WhatsApp", "Email"];
-
 const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "";
 
 type FormState = "idle" | "submitting" | "success" | "error";
@@ -79,8 +68,7 @@ export function DemoRequestForm() {
         <CheckCircle2 className="h-10 w-10 text-teal" />
         <h3 className="text-lg font-bold text-navy">Thanks — your demo request is in.</h3>
         <p className="max-w-sm text-sm text-ink-soft">
-          Our team will reach out within one business day using your preferred contact method to
-          schedule your free demo.
+          Our team will reach out within one business day to schedule your free demo.
         </p>
       </div>
     );
@@ -95,19 +83,13 @@ export function DemoRequestForm() {
         <Field label="Phone number" name="phone" type="tel" required defaultValue="+91 " pattern="^(\+91[\s-]?)?[6-9]\d{9}$" helper="Indian mobile number, with or without +91" />
         <SelectField label="Industry" name="industry" options={INDUSTRIES} required />
         <Field label="City" name="city" required />
-        <SelectField label="Monthly invoice volume" name="monthlyInvoiceVolume" options={INVOICE_VOLUMES} required />
-        <SelectField label="Estimated outstanding receivables" name="estimatedOutstanding" options={OUTSTANDING_RANGES} required />
-        <SelectField label="Current accounting software" name="currentAccountingSoftware" options={ACCOUNTING_SOFTWARE} required />
-        <SelectField label="Preferred contact method" name="preferredContactMethod" options={CONTACT_METHODS} required />
       </div>
       <Field
-        label="Main payment-management challenge"
-        name="mainChallenge"
+        label="Additional message (optional)"
+        name="message"
         as="textarea"
-        required
-        helper="E.g. manual follow-ups, no visibility into overdue customers, payment disputes..."
+        helper="Tell us about your invoice volume, current tools, or what you'd like the demo to cover."
       />
-      <Field label="Additional message (optional)" name="message" as="textarea" />
 
       {state === "error" && (
         <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-error">{errorMsg}</p>
