@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend,
 } from "recharts";
-import { Wallet, AlertTriangle, CalendarClock, TrendingUp, Loader2, Users, FileText } from "lucide-react";
+import { Wallet, AlertTriangle, CalendarClock, TrendingUp, Loader2, Users, FileText, ShieldAlert, CheckCheck } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatINR, formatDate } from "@/lib/utils";
@@ -105,8 +105,14 @@ export default function OverviewPage() {
                     value={`${formatINR(bizActivity.totals.paymentsReceivedAmount, { compact: true })} (${bizActivity.totals.paymentsReceivedCount})`}
                   />
                 )}
+                {metrics.has("disputesRaised") && (
+                  <MiniStat icon={ShieldAlert} tone="error" label="Disputes Raised" value={String(bizActivity.totals.disputesRaised)} />
+                )}
+                {metrics.has("reconciliations") && (
+                  <MiniStat icon={CheckCheck} tone="navy" label="Reconciliations" value={String(bizActivity.totals.reconciliationsCount)} />
+                )}
               </div>
-              {(metrics.has("newCustomers") || metrics.has("invoicesCreated")) && (
+              {(metrics.has("newCustomers") || metrics.has("invoicesCreated") || metrics.has("disputesRaised") || metrics.has("reconciliations")) && (
                 <ResponsiveContainer width="100%" height={200}>
                   <BarChart data={bucketActivity(bizActivity.daily)}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e3e8f0" vertical={false} />
@@ -119,6 +125,12 @@ export default function OverviewPage() {
                     )}
                     {metrics.has("invoicesCreated") && (
                       <Bar dataKey="invoicesCreated" name="Invoices Created" fill="#d97706" radius={[3, 3, 0, 0]} />
+                    )}
+                    {metrics.has("disputesRaised") && (
+                      <Bar dataKey="disputesRaised" name="Disputes Raised" fill="#dc2626" radius={[3, 3, 0, 0]} />
+                    )}
+                    {metrics.has("reconciliations") && (
+                      <Bar dataKey="reconciliationsCount" name="Reconciliations" fill="#0891b2" radius={[3, 3, 0, 0]} />
                     )}
                   </BarChart>
                 </ResponsiveContainer>

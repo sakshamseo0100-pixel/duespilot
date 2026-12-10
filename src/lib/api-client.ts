@@ -175,6 +175,8 @@ export type RangeReportDay = {
   invoicesCreated: number;
   paymentsReceivedCount: number;
   paymentsReceivedAmount: number;
+  disputesRaised: number;
+  reconciliationsCount: number;
 };
 
 export type RangeReport = {
@@ -186,6 +188,8 @@ export type RangeReport = {
     invoicesCreated: number;
     paymentsReceivedCount: number;
     paymentsReceivedAmount: number;
+    disputesRaised: number;
+    reconciliationsCount: number;
   };
 };
 

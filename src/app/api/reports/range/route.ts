@@ -38,6 +38,8 @@ export async function GET(req: NextRequest) {
       invoices_created: number;
       payments_received_count: number;
       payments_received_amount: number;
+      disputes_raised: number;
+      reconciliations_count: number;
     }>(sql`
       WITH bounds AS (
         SELECT ${start}::date AS start_day, (${end}::date + INTERVAL '1 day') AS end_day_excl
@@ -69,17 +71,40 @@ export async function GET(req: NextRequest) {
           AND payment_date >= (SELECT start_day FROM bounds)
           AND payment_date < (SELECT end_day_excl FROM bounds)
         GROUP BY 1
+      ),
+      disp AS (
+        SELECT created_at::date AS day, COUNT(*) AS cnt
+        FROM disputes
+        WHERE organization_id = ${orgId}
+          AND created_at >= (SELECT start_day FROM bounds)
+          AND created_at < (SELECT end_day_excl FROM bounds)
+        GROUP BY 1
+      ),
+      recon AS (
+        -- Each payment-allocation row is one reconciliation action (matching
+        -- a payment to an invoice), scoped to the org via its payment.
+        SELECT pa.created_at::date AS day, COUNT(*) AS cnt
+        FROM payment_allocations pa
+        JOIN payments p ON p.id = pa.payment_id
+        WHERE p.organization_id = ${orgId}
+          AND pa.created_at >= (SELECT start_day FROM bounds)
+          AND pa.created_at < (SELECT end_day_excl FROM bounds)
+        GROUP BY 1
       )
       SELECT
         days.day::text AS day,
         COALESCE(cust.cnt, 0) AS new_customers,
         COALESCE(inv.cnt, 0) AS invoices_created,
         COALESCE(pay.cnt, 0) AS payments_received_count,
-        COALESCE(pay.total, 0) AS payments_received_amount
+        COALESCE(pay.total, 0) AS payments_received_amount,
+        COALESCE(disp.cnt, 0) AS disputes_raised,
+        COALESCE(recon.cnt, 0) AS reconciliations_count
       FROM days
       LEFT JOIN cust ON cust.day = days.day
       LEFT JOIN inv ON inv.day = days.day
       LEFT JOIN pay ON pay.day = days.day
+      LEFT JOIN disp ON disp.day = days.day
+      LEFT JOIN recon ON recon.day = days.day
       ORDER BY days.day
     `);
 
@@ -89,6 +114,8 @@ export async function GET(req: NextRequest) {
       invoicesCreated: Number(r.invoices_created),
       paymentsReceivedCount: Number(r.payments_received_count),
       paymentsReceivedAmount: Number(r.payments_received_amount),
+      disputesRaised: Number(r.disputes_raised),
+      reconciliationsCount: Number(r.reconciliations_count),
     }));
 
     const totals = daily.reduce(
@@ -97,8 +124,10 @@ export async function GET(req: NextRequest) {
         invoicesCreated: acc.invoicesCreated + d.invoicesCreated,
         paymentsReceivedCount: acc.paymentsReceivedCount + d.paymentsReceivedCount,
         paymentsReceivedAmount: acc.paymentsReceivedAmount + d.paymentsReceivedAmount,
+        disputesRaised: acc.disputesRaised + d.disputesRaised,
+        reconciliationsCount: acc.reconciliationsCount + d.reconciliationsCount,
       }),
-      { newCustomers: 0, invoicesCreated: 0, paymentsReceivedCount: 0, paymentsReceivedAmount: 0 }
+      { newCustomers: 0, invoicesCreated: 0, paymentsReceivedCount: 0, paymentsReceivedAmount: 0, disputesRaised: 0, reconciliationsCount: 0 }
     );
 
     return NextResponse.json({ start, end, daily, totals });

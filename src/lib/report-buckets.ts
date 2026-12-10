@@ -5,6 +5,8 @@ export type ActivityBucket = {
   newCustomers: number;
   invoicesCreated: number;
   paymentsReceivedAmount: number;
+  disputesRaised: number;
+  reconciliationsCount: number;
 };
 
 function shortDate(dayStr: string): string {
@@ -27,15 +29,22 @@ export function bucketActivity(daily: RangeReportDay[]): ActivityBucket[] {
       newCustomers: d.newCustomers,
       invoicesCreated: d.invoicesCreated,
       paymentsReceivedAmount: d.paymentsReceivedAmount,
+      disputesRaised: d.disputesRaised,
+      reconciliationsCount: d.reconciliationsCount,
     }));
   }
   const byMonth = new Map<string, ActivityBucket>();
   for (const d of daily) {
     const key = d.day.slice(0, 7);
-    const bucket = byMonth.get(key) ?? { label: monthLabel(d.day), newCustomers: 0, invoicesCreated: 0, paymentsReceivedAmount: 0 };
+    const bucket = byMonth.get(key) ?? {
+      label: monthLabel(d.day), newCustomers: 0, invoicesCreated: 0,
+      paymentsReceivedAmount: 0, disputesRaised: 0, reconciliationsCount: 0,
+    };
     bucket.newCustomers += d.newCustomers;
     bucket.invoicesCreated += d.invoicesCreated;
     bucket.paymentsReceivedAmount += d.paymentsReceivedAmount;
+    bucket.disputesRaised += d.disputesRaised;
+    bucket.reconciliationsCount += d.reconciliationsCount;
     byMonth.set(key, bucket);
   }
   return [...byMonth.values()];

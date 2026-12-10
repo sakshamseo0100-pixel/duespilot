@@ -1,16 +1,29 @@
 "use client";
 
-import { Users, FileText, Wallet } from "lucide-react";
+import { Users, FileText, Wallet, ShieldAlert, CheckCheck } from "lucide-react";
 import type { ComponentType } from "react";
 
-export type MetricKey = "newCustomers" | "invoicesCreated" | "paymentsReceived";
+export type MetricKey =
+  | "newCustomers"
+  | "invoicesCreated"
+  | "paymentsReceived"
+  | "disputesRaised"
+  | "reconciliations";
 
-export const ALL_METRICS: MetricKey[] = ["newCustomers", "invoicesCreated", "paymentsReceived"];
+export const ALL_METRICS: MetricKey[] = [
+  "newCustomers",
+  "invoicesCreated",
+  "paymentsReceived",
+  "disputesRaised",
+  "reconciliations",
+];
 
 const METRICS: { key: MetricKey; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { key: "newCustomers", label: "New Customers", icon: Users },
   { key: "invoicesCreated", label: "Invoices Created", icon: FileText },
   { key: "paymentsReceived", label: "Payments Received", icon: Wallet },
+  { key: "disputesRaised", label: "Disputes Raised", icon: ShieldAlert },
+  { key: "reconciliations", label: "Reconciliations", icon: CheckCheck },
 ];
 
 // Lets a person show only the metrics they actually care about in the
