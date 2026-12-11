@@ -180,7 +180,7 @@ export default function ImportInvoicesPage() {
                   <select
                     value={mapping[f.key] ?? ""}
                     onChange={(e) => setMapping((m) => ({ ...m, [f.key]: e.target.value || null }))}
-                    className="w-56 rounded-lg border border-border px-3 py-1.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                    className="w-56 rounded-lg border border-border bg-surface text-ink px-3 py-1.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
                   >
                     <option value="">— Not mapped —</option>
                     {headers.map((h) => (

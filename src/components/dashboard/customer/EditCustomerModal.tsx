@@ -85,7 +85,7 @@ export function EditCustomerModal({
               value={form.businessName}
               onChange={(e) => set("businessName", e.target.value)}
               required
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
           <label className="block text-sm">
@@ -93,7 +93,7 @@ export function EditCustomerModal({
             <input
               value={form.contactPerson}
               onChange={(e) => set("contactPerson", e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
         </div>
@@ -103,7 +103,7 @@ export function EditCustomerModal({
             <input
               value={form.phone}
               onChange={(e) => set("phone", e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
           <label className="block text-sm">
@@ -111,7 +111,7 @@ export function EditCustomerModal({
             <input
               value={form.email ?? ""}
               onChange={(e) => set("email", e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
         </div>
@@ -121,7 +121,7 @@ export function EditCustomerModal({
             <input
               value={form.city ?? ""}
               onChange={(e) => set("city", e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
           <label className="block text-sm">
@@ -129,7 +129,7 @@ export function EditCustomerModal({
             <input
               value={form.industry ?? ""}
               onChange={(e) => set("industry", e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
         </div>
@@ -138,7 +138,7 @@ export function EditCustomerModal({
           <input
             value={form.billingAddress ?? ""}
             onChange={(e) => set("billingAddress", e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         <label className="block text-sm">
@@ -146,7 +146,7 @@ export function EditCustomerModal({
           <input
             value={form.gstin ?? ""}
             onChange={(e) => set("gstin", e.target.value.toUpperCase())}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         <div className="grid grid-cols-2 gap-4">
@@ -157,7 +157,7 @@ export function EditCustomerModal({
               min={0}
               value={form.paymentTermsDays}
               onChange={(e) => set("paymentTermsDays", Number(e.target.value) || 0)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
           <label className="block text-sm">
@@ -168,7 +168,7 @@ export function EditCustomerModal({
               value={form.creditLimit ?? ""}
               placeholder="No limit"
               onChange={(e) => set("creditLimit", e.target.value === "" ? null : Number(e.target.value))}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
         </div>
@@ -178,7 +178,7 @@ export function EditCustomerModal({
             value={form.notes ?? ""}
             onChange={(e) => set("notes", e.target.value)}
             rows={3}
-            className="mt-1.5 w-full resize-none rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full resize-none rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

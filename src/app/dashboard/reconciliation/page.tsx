@@ -125,7 +125,7 @@ export default function ReconciliationPage() {
               <select
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
               >
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>{c.businessName}</option>
@@ -139,14 +139,14 @@ export default function ReconciliationPage() {
                 <input
                   type="number" required min={1} step="0.01"
                   value={amount} onChange={(e) => setAmount(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                  className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
                 />
               </label>
               <label className="block text-sm">
                 <span className="font-medium text-ink">Payment date</span>
                 <input
                   type="date" required value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                  className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
                 />
               </label>
             </div>
@@ -156,7 +156,7 @@ export default function ReconciliationPage() {
                 <span className="font-medium text-ink">Method</span>
                 <select
                   value={method} onChange={(e) => setMethod(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                  className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
                 >
                   {["NEFT", "RTGS", "IMPS", "UPI", "CHEQUE", "OTHER"].map((m) => (
                     <option key={m} value={m}>{m}</option>
@@ -168,7 +168,7 @@ export default function ReconciliationPage() {
                 <input
                   value={reference} onChange={(e) => setReference(e.target.value)}
                   placeholder="UTR / cheque no."
-                  className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                  className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
                 />
               </label>
             </div>
@@ -177,7 +177,7 @@ export default function ReconciliationPage() {
               <span className="font-medium text-ink">Notes</span>
               <input
                 value={notes} onChange={(e) => setNotes(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
               />
             </label>
 
@@ -201,7 +201,7 @@ export default function ReconciliationPage() {
                       type="number" min={0} step="0.01" max={inv.outstanding}
                       value={allocations[inv.id] ?? ""}
                       onChange={(e) => setAllocations((a) => ({ ...a, [inv.id]: e.target.value }))}
-                      className="w-24 rounded-md border border-border px-2 py-1 text-right outline-none focus:border-blue"
+                      className="w-24 rounded-md border border-border bg-surface text-ink px-2 py-1 text-right outline-none focus:border-blue"
                     />
                   </div>
                 ))}
@@ -343,7 +343,7 @@ function AllocatePaymentModal({
                 type="number" min={0} step="0.01" max={Math.min(inv.outstanding, payment.unallocated)}
                 value={allocations[inv.id] ?? ""}
                 onChange={(e) => setAllocations((a) => ({ ...a, [inv.id]: e.target.value }))}
-                className="w-24 rounded-md border border-border px-2 py-1 text-right outline-none focus:border-blue"
+                className="w-24 rounded-md border border-border bg-surface text-ink px-2 py-1 text-right outline-none focus:border-blue"
               />
             </div>
           ))}

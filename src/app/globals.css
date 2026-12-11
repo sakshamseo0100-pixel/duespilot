@@ -33,11 +33,15 @@
    page/card/text tokens actually used by dashboard content change. */
 .dark {
   --color-bg: #0b1420;
-  --color-surface: #121d2c;
-  --color-surface-hover: #182536;
+  /* Lighter than the original #121d2c / #243349 pair — those were too close
+     to --color-bg, so bordered/outline buttons (Export CSV, Import, etc.)
+     and card edges were nearly invisible. These values keep clear contrast
+     against both --color-bg and --color-ink. */
+  --color-surface: #182536;
+  --color-surface-hover: #203044;
   --color-ink: #e7edf6;
-  --color-ink-soft: #8d9bb3;
-  --color-border: #243349;
+  --color-ink-soft: #99a7c0;
+  --color-border: #35496a;
   --color-blue-light: #16233a;
   --color-teal-light: #0f2622;
   --color-success: #22c55e;

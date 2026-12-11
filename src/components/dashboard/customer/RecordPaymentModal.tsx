@@ -72,7 +72,7 @@ export function RecordPaymentModal({
           <select
             value={invoiceId}
             onChange={(e) => setInvoiceId(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           >
             <option value="">Unallocated / apply later</option>
             {openInvoices.map((i) => (
@@ -91,7 +91,7 @@ export function RecordPaymentModal({
             step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
           {selectedInvoice && (
             <span className="mt-1 block text-xs text-ink-soft">Outstanding on this invoice: {formatINR(selectedInvoice.outstanding)}</span>
@@ -104,7 +104,7 @@ export function RecordPaymentModal({
             required
             value={paymentDate}
             onChange={(e) => setPaymentDate(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         <label className="block text-sm">
@@ -112,7 +112,7 @@ export function RecordPaymentModal({
           <select
             value={method}
             onChange={(e) => setMethod(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           >
             {METHODS.map((m) => (
               <option key={m} value={m}>{m}</option>
@@ -125,7 +125,7 @@ export function RecordPaymentModal({
             value={ref}
             onChange={(e) => setRef(e.target.value)}
             placeholder="UTR / cheque number"
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

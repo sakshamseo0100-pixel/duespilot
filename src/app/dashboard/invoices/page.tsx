@@ -115,13 +115,13 @@ export default function InvoicesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search invoice #, customer..."
-              className="w-full rounded-lg border border-border py-2 pl-9 pr-3 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="w-full rounded-lg border border-border bg-surface text-ink py-2 pl-9 pr-3 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as (typeof STATUSES)[number])}
-            className="rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="rounded-lg border border-border bg-surface text-ink px-3 py-2 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           >
             {STATUSES.map((s) => (
               <option key={s} value={s}>
@@ -455,7 +455,7 @@ function RecordPaymentModal({
             step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         <label className="block text-sm">
@@ -465,7 +465,7 @@ function RecordPaymentModal({
             required
             value={paymentDate}
             onChange={(e) => setPaymentDate(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         <label className="block text-sm">
@@ -473,7 +473,7 @@ function RecordPaymentModal({
           <select
             value={method}
             onChange={(e) => setMethod(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           >
             {["NEFT", "RTGS", "IMPS", "UPI", "CHEQUE", "OTHER"].map((m) => (
               <option key={m} value={m}>{m}</option>
@@ -486,7 +486,7 @@ function RecordPaymentModal({
             value={ref}
             onChange={(e) => setRef(e.target.value)}
             placeholder="UTR / cheque number"
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -544,7 +544,7 @@ function CancelInvoiceModal({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={3}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -660,7 +660,7 @@ function AddInvoiceModal({
           <select
             value={effectiveCustomerId}
             onChange={(e) => setCustomerId(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           >
             {customers.map((c) => (
               <option key={c.id} value={c.id}>{c.businessName}</option>
@@ -674,7 +674,7 @@ function AddInvoiceModal({
             required
             value={invoiceNumber}
             onChange={(e) => setInvoiceNumber(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
           {fieldErrors.invoiceNumber && <p className="mt-1 text-xs text-error">{fieldErrors.invoiceNumber}</p>}
         </label>
@@ -686,7 +686,7 @@ function AddInvoiceModal({
               required
               value={invoiceDate}
               onChange={(e) => setInvoiceDate(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
           </label>
           <label className="block text-sm">
@@ -696,7 +696,7 @@ function AddInvoiceModal({
               required
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             />
             {fieldErrors.dueDate && <p className="mt-1 text-xs text-error">{fieldErrors.dueDate}</p>}
           </label>
@@ -710,7 +710,7 @@ function AddInvoiceModal({
             step="0.01"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
           {fieldErrors.amount && <p className="mt-1 text-xs text-error">{fieldErrors.amount}</p>}
         </label>

@@ -102,7 +102,7 @@ export default function FollowUpsPage() {
               value={f.status}
               disabled={!canWrite}
               onChange={(e) => setStatus(f.id, e.target.value)}
-              className="rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20 disabled:opacity-60"
+              className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20 disabled:opacity-70"
             >
               {STATUS_OPTIONS.map((s) => (
                 <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
@@ -182,14 +182,14 @@ function AddFollowUpModal({ open, onClose, onDone }: { open: boolean; onClose: (
         <label className="block text-sm">
           <span className="font-medium text-ink">Customer</span>
           <select value={customerId} onChange={(e) => setCustomerId(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
             {customers.map((c) => <option key={c.id} value={c.id}>{c.businessName}</option>)}
           </select>
         </label>
         <label className="block text-sm">
           <span className="font-medium text-ink">Related invoice (optional)</span>
           <select value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
             <option value="">— None —</option>
             {invoices.map((i) => <option key={i.id} value={i.id}>{i.invoiceNumber}</option>)}
           </select>
@@ -198,14 +198,14 @@ function AddFollowUpModal({ open, onClose, onDone }: { open: boolean; onClose: (
           <label className="block text-sm">
             <span className="font-medium text-ink">Channel</span>
             <select value={channel} onChange={(e) => setChannel(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
               {["EMAIL", "WHATSAPP", "PHONE_CALL", "SMS"].map((c) => <option key={c} value={c}>{c.replace("_", " ")}</option>)}
             </select>
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Priority</span>
             <select value={priority} onChange={(e) => setPriority(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
               {["High", "Medium", "Low"].map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </label>
@@ -213,7 +213,7 @@ function AddFollowUpModal({ open, onClose, onDone }: { open: boolean; onClose: (
         <label className="block text-sm">
           <span className="font-medium text-ink">Next action</span>
           <input value={nextAction} onChange={(e) => setNextAction(e.target.value)} placeholder="e.g. Call to confirm payment date"
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Button type="submit" className="w-full" disabled={submitting}>

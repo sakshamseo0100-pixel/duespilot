@@ -131,17 +131,17 @@ export default function TeamPage() {
           <label className="block text-sm">
             <span className="font-medium text-ink">Full name</span>
             <input required value={name} onChange={(e) => setName(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Email</span>
             <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Role</span>
             <select value={role} onChange={(e) => setRole(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
               {Object.keys(ROLE_DESCRIPTIONS).map((r) => (
                 <option key={r} value={r}>{ROLE_LABELS[r as keyof typeof ROLE_LABELS]}</option>
               ))}

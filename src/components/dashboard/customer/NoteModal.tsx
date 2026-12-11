@@ -59,7 +59,7 @@ export function NoteModal({
             <select
               value={callOutcome}
               onChange={(e) => setCallOutcome(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
             >
               {CALL_OUTCOMES.map((o) => (
                 <option key={o} value={o}>{o}</option>
@@ -75,7 +75,7 @@ export function NoteModal({
             rows={4}
             autoFocus
             placeholder={mode === "CALL" ? "e.g. Confirmed payment will go out Friday." : "e.g. Prefers WhatsApp over email."}
-            className="mt-1.5 w-full resize-none rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="mt-1.5 w-full resize-none rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

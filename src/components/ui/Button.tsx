@@ -2,8 +2,14 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { ComponentPropsWithoutRef } from "react";
 
+// disabled:opacity-70 (not the more typical 50%) — against the dashboard's
+// dark-mode surfaces, 50%-opacity near-white text loses almost all contrast
+// against a dark background (the same percentage reads fine as muted gray
+// text on a light background, but crushes much harder on a dark one). 70%
+// still reads clearly as "disabled" in light mode while staying legible in
+// dark mode.
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none disabled:cursor-not-allowed whitespace-nowrap";
+  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue focus-visible:ring-offset-2 disabled:opacity-70 disabled:pointer-events-none disabled:cursor-not-allowed whitespace-nowrap";
 
 const variants = {
   primary: "bg-blue text-white hover:bg-[#1d4ed8] shadow-sm shadow-blue/20",

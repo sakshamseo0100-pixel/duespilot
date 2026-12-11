@@ -53,7 +53,7 @@ export default function CustomersPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search customer or code..."
-            className="w-full rounded-lg border border-border py-2 pl-9 pr-3 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+            className="w-full rounded-lg border border-border bg-surface text-ink py-2 pl-9 pr-3 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </div>
         {canWrite && (
@@ -165,32 +165,32 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
         <label className="block text-sm">
           <span className="font-medium text-ink">Business name</span>
           <input required value={businessName} onChange={(e) => setBusinessName(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           {fieldErrors.businessName && <p className="mt-1 text-xs text-error">{fieldErrors.businessName}</p>}
         </label>
         <div className="grid grid-cols-2 gap-4">
           <label className="block text-sm">
             <span className="font-medium text-ink">Contact person</span>
             <input required value={contactPerson} onChange={(e) => setContactPerson(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Phone</span>
             <input required value={phone} onChange={(e) => setPhone(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <label className="block text-sm">
             <span className="font-medium text-ink">Email</span>
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
             {fieldErrors.email && <p className="mt-1 text-xs text-error">{fieldErrors.email}</p>}
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">GSTIN (optional)</span>
             <input value={gstin} onChange={(e) => setGstin(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
             {fieldErrors.gstin && <p className="mt-1 text-xs text-error">{fieldErrors.gstin}</p>}
           </label>
         </div>
@@ -198,19 +198,19 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
           <label className="block text-sm">
             <span className="font-medium text-ink">City</span>
             <input value={city} onChange={(e) => setCity(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Payment terms (days)</span>
             <input type="number" min={0} value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
           </label>
         </div>
         <label className="block text-sm">
           <span className="font-medium text-ink">Credit limit (optional)</span>
           <input type="number" min={0} value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)}
             placeholder="Leave blank for no limit"
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Button type="submit" className="w-full" disabled={submitting}>

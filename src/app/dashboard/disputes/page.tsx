@@ -85,7 +85,7 @@ export default function DisputesPage() {
                 <select
                   value={d.status}
                   onChange={(e) => setStatus(d.id, e.target.value)}
-                  className="rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                  className="rounded-lg border border-border bg-surface text-ink px-3 py-2 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
                 >
                   {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
                 </select>
@@ -93,7 +93,7 @@ export default function DisputesPage() {
                   placeholder="Add resolution note..."
                   value={notesDraft[d.id] ?? ""}
                   onChange={(e) => setNotesDraft((n) => ({ ...n, [d.id]: e.target.value }))}
-                  className="flex-1 rounded-lg border border-border px-3.5 py-2 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                  className="flex-1 rounded-lg border border-border bg-surface text-ink px-3.5 py-2 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
                 />
               </div>
             )}
@@ -149,12 +149,12 @@ function AddDisputeModal({ open, onClose, onDone }: { open: boolean; onClose: ()
         <label className="block text-sm">
           <span className="font-medium text-ink">Search invoice</span>
           <input value={invoiceSearch} onChange={(e) => setInvoiceSearch(e.target.value)} placeholder="Invoice number or customer"
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
         </label>
         <label className="block text-sm">
           <span className="font-medium text-ink">Invoice</span>
           <select required value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
             <option value="">Select an invoice...</option>
             {invoices.map((i) => <option key={i.id} value={i.id}>{i.invoiceNumber} — {i.customerName}</option>)}
           </select>
@@ -162,14 +162,14 @@ function AddDisputeModal({ open, onClose, onDone }: { open: boolean; onClose: ()
         <label className="block text-sm">
           <span className="font-medium text-ink">Category</span>
           <select value={category} onChange={(e) => setCategory(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20">
             {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
         <label className="block text-sm">
           <span className="font-medium text-ink">Description</span>
           <textarea required rows={3} value={description} onChange={(e) => setDescription(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+            className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Button type="submit" className="w-full" disabled={submitting}>
