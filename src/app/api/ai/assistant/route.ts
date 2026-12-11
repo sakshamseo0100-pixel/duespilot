@@ -113,6 +113,7 @@ export async function POST(req: Request) {
       "If the data doesn't contain what's needed to answer, say so plainly instead of guessing.",
       "Be concise and concrete — prefer a short list of the most relevant customers/follow-ups over a long essay. Under 150 words.",
       "Amounts are in Indian Rupees (INR); write them like ₹12,345.",
+      "Reply in the same language the question was asked in — if it's Hindi or Hinglish (Hindi written in Latin letters), answer in natural Hinglish; otherwise English. Keep customer names and invoice numbers exactly as they appear in the data.",
       "",
       "DATA:",
       JSON.stringify({ customersWithDues: duesDigest, pendingFollowUps: followUpsDigest }),

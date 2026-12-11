@@ -19,8 +19,8 @@
 // further changes needed.
 
 import { db } from "@/db";
-import { organizations, invoices, customers, reminderLogs } from "@/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { organizations, invoices, customers, reminderLogs, payments } from "@/db/schema";
+import { and, eq, inArray, gte } from "drizzle-orm";
 import { sendEmail, emailConfigured } from "@/lib/email";
 
 type Milestone = { type: "UPCOMING" | "OVERDUE"; daysOffset: number };
@@ -65,6 +65,19 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
   for (const org of orgs) {
     result.organizationsProcessed += 1;
     const overdueMilestones = parseOverdueDays(org.reminderOverdueDays);
+
+    // Cooling period rule: customers who paid anything in the last N days
+    // are left alone this run. One query per org, not per invoice.
+    const recentlyPaidCustomerIds = new Set<string>();
+    if (org.reminderSkipIfPaidWithinDays > 0) {
+      const since = new Date(today);
+      since.setDate(since.getDate() - org.reminderSkipIfPaidWithinDays);
+      const recent = await db
+        .select({ customerId: payments.customerId })
+        .from(payments)
+        .where(and(eq(payments.organizationId, org.id), gte(payments.paymentDate, since)));
+      for (const r of recent) recentlyPaidCustomerIds.add(r.customerId);
+    }
 
     const openInvoices = await db
       .select({
@@ -112,6 +125,35 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
         )
         .limit(1);
       if (already.length > 0) continue; // already handled this exact milestone
+
+      // Reminder rules. Each one records a SKIPPED row with the reason so the
+      // activity log shows *why* a customer wasn't chased, rather than the
+      // reminder silently never existing.
+      let skipReason: string | null = null;
+      if (org.reminderSkipPartPaid && inv.status === "PARTIALLY_PAID") {
+        skipReason = "Rule: invoice has a part payment.";
+      } else if (recentlyPaidCustomerIds.has(inv.customerId)) {
+        skipReason = `Rule: customer paid within the last ${org.reminderSkipIfPaidWithinDays} day(s).`;
+      } else if (
+        milestone.type === "OVERDUE" &&
+        org.reminderBadDebtAfterDays > 0 &&
+        milestone.daysOffset > org.reminderBadDebtAfterDays
+      ) {
+        skipReason = `Rule: more than ${org.reminderBadDebtAfterDays} days overdue (treated as bad debt).`;
+      }
+      if (skipReason) {
+        result.skipped += 1;
+        await db.insert(reminderLogs).values({
+          organizationId: org.id,
+          invoiceId: inv.id,
+          customerId: inv.customerId,
+          type: milestone.type,
+          daysOffset: milestone.daysOffset,
+          status: "SKIPPED",
+          errorMessage: skipReason,
+        });
+        continue;
+      }
 
       if (!inv.customerEmail) {
         result.skipped += 1;

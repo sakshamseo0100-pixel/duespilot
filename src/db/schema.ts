@@ -212,6 +212,21 @@ export const organizations = pgTable("organizations", {
   reminderUpcomingDays: integer("reminder_upcoming_days").notNull().default(3),
   // Comma-separated days-overdue milestones, e.g. "3,7,15,30".
   reminderOverdueDays: text("reminder_overdue_days").notNull().default("3,7,15,30"),
+  // Reminder rules — who gets chased and when the chasing stops. All
+  // "0 = off" for the day-count ones so existing orgs keep today's behaviour.
+  //   skipPartPaid: don't remind on invoices that already have a part payment.
+  //   skipIfPaidWithinDays: cooling period — no reminder if the customer paid
+  //     anything (any invoice) in the last N days.
+  //   badDebtAfterDays: stop reminding once an invoice is more than N days
+  //     overdue — it's a write-off/legal matter by then, not a nudge.
+  reminderSkipPartPaid: boolean("reminder_skip_part_paid").notNull().default(false),
+  reminderSkipIfPaidWithinDays: integer("reminder_skip_if_paid_within_days").notNull().default(0),
+  reminderBadDebtAfterDays: integer("reminder_bad_debt_after_days").notNull().default(0),
+  // Owner digests (see src/lib/digest.ts): emailed to this org's OWNER/ADMIN
+  // users by the same daily cron. Daily = yesterday's collections + what's
+  // newly due; weekly = Monday ageing summary of the past week.
+  digestDailyEnabled: boolean("digest_daily_enabled").notNull().default(false),
+  digestWeeklyEnabled: boolean("digest_weekly_enabled").notNull().default(false),
   // Optional — nothing captures this at signup today, so existing orgs will
   // show "—" until a human fills it in via Settings. Never fabricated.
   phone: text("phone"),

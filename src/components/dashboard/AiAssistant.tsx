@@ -6,11 +6,15 @@ import { Bot, Send, Sparkles, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
+// Mixed English + Hinglish on purpose — most of our users type the way they
+// talk, and the model answers in whichever language the question came in.
 const SUGGESTED_QUERIES = [
   "Which customers have dues pending?",
+  "Kaunse customers ka payment sabse zyada overdue hai?",
   "Which follow-ups are pending?",
+  "Kis customer ko aaj call karna chahiye?",
   "Who are my highest-risk customers right now?",
-  "What's overdue the longest?",
+  "Is hafte kitna paisa aana expected hai?",
 ];
 
 type Message = { role: "user" | "assistant" | "error"; text: string; upgrade?: boolean };

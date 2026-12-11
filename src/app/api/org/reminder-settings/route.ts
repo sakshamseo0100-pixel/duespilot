@@ -15,6 +15,11 @@ export async function GET() {
         remindersEmailEnabled: organizations.remindersEmailEnabled,
         reminderUpcomingDays: organizations.reminderUpcomingDays,
         reminderOverdueDays: organizations.reminderOverdueDays,
+        reminderSkipPartPaid: organizations.reminderSkipPartPaid,
+        reminderSkipIfPaidWithinDays: organizations.reminderSkipIfPaidWithinDays,
+        reminderBadDebtAfterDays: organizations.reminderBadDebtAfterDays,
+        digestDailyEnabled: organizations.digestDailyEnabled,
+        digestWeeklyEnabled: organizations.digestWeeklyEnabled,
       })
       .from(organizations)
       .where(eq(organizations.id, user.organizationId))
@@ -61,6 +66,27 @@ export async function PATCH(req: NextRequest) {
       update.reminderOverdueDays = nums.join(",");
     }
 
+    // Reminder rules
+    if (typeof body.reminderSkipPartPaid === "boolean") {
+      update.reminderSkipPartPaid = body.reminderSkipPartPaid;
+    }
+    for (const key of ["reminderSkipIfPaidWithinDays", "reminderBadDebtAfterDays"] as const) {
+      if (body[key] !== undefined) {
+        const n = Number(body[key]);
+        if (!Number.isFinite(n) || n < 0 || n > 365) {
+          throw new ValidationError("Day counts must be between 0 (off) and 365.", { [key]: "0-365" });
+        }
+        update[key] = Math.round(n);
+      }
+    }
+    // Owner digests
+    if (typeof body.digestDailyEnabled === "boolean") {
+      update.digestDailyEnabled = body.digestDailyEnabled;
+    }
+    if (typeof body.digestWeeklyEnabled === "boolean") {
+      update.digestWeeklyEnabled = body.digestWeeklyEnabled;
+    }
+
     if (Object.keys(update).length === 0) {
       throw new ValidationError("No valid fields to update.");
     }
@@ -74,6 +100,11 @@ export async function PATCH(req: NextRequest) {
         remindersEmailEnabled: organizations.remindersEmailEnabled,
         reminderUpcomingDays: organizations.reminderUpcomingDays,
         reminderOverdueDays: organizations.reminderOverdueDays,
+        reminderSkipPartPaid: organizations.reminderSkipPartPaid,
+        reminderSkipIfPaidWithinDays: organizations.reminderSkipIfPaidWithinDays,
+        reminderBadDebtAfterDays: organizations.reminderBadDebtAfterDays,
+        digestDailyEnabled: organizations.digestDailyEnabled,
+        digestWeeklyEnabled: organizations.digestWeeklyEnabled,
       });
 
     return NextResponse.json(org);

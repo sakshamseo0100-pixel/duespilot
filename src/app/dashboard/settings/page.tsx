@@ -171,11 +171,23 @@ export default function SettingsPage() {
               {reminderSettings ? (reminderSettings.remindersEmailEnabled ? "Enabled" : "Disabled") : "—"}
             </Badge>
           </div>
+          <div className="mb-3 flex items-center justify-between gap-4 border-b border-border py-3">
+            <div>
+              <p className="text-sm font-medium text-ink">Owner digests</p>
+              <p className="text-xs text-ink-soft">
+                {reminderSettings
+                  ? `Daily digest ${reminderSettings.digestDailyEnabled ? "on" : "off"} · Weekly digest ${reminderSettings.digestWeeklyEnabled ? "on" : "off"} — emailed to owners and admins. Switch them on under Reminders.`
+                  : "Loading…"}
+              </p>
+            </div>
+            <Badge tone={reminderSettings?.digestDailyEnabled || reminderSettings?.digestWeeklyEnabled ? "success" : "neutral"}>
+              {reminderSettings ? (reminderSettings.digestDailyEnabled || reminderSettings.digestWeeklyEnabled ? "Enabled" : "Off") : "—"}
+            </Badge>
+          </div>
           <p className="mb-2 text-xs text-warning">
             The toggles below reflect intent only — these channels aren&rsquo;t wired up yet.
           </p>
           <Toggle label="WhatsApp reminders" desc="Requires the official WhatsApp Business Platform integration to be configured." />
-          <Toggle label="Weekly summary email" desc="A weekly outstanding and overdue summary to the finance manager." defaultOn />
           <Toggle label="Promise-to-pay alerts" desc="Notify the assigned user when a promised payment date passes." defaultOn />
         </CardBody>
       </Card>

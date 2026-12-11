@@ -204,6 +204,13 @@ export type ReminderSettings = {
   remindersEmailEnabled: boolean;
   reminderUpcomingDays: number;
   reminderOverdueDays: string; // comma-separated, e.g. "3,7,15,30"
+  // Reminder rules (0 = off for the day counts)
+  reminderSkipPartPaid: boolean;
+  reminderSkipIfPaidWithinDays: number;
+  reminderBadDebtAfterDays: number;
+  // Owner digests
+  digestDailyEnabled: boolean;
+  digestWeeklyEnabled: boolean;
 };
 
 export type ReminderLogRow = {

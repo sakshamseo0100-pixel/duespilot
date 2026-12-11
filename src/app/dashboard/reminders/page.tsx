@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Loader2, AlertTriangle, CheckCircle2, XCircle, MinusCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, AlertTriangle, CheckCircle2, XCircle, MinusCircle, Download } from "lucide-react";
+import { downloadCsv } from "@/lib/csv";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -32,6 +33,18 @@ export default function RemindersPage() {
   const [upcomingDays, setUpcomingDays] = useState("3");
   const [overdueDays, setOverdueDays] = useState("3,7,15,30");
 
+  // Reminder rules (local copies, saved with their own button)
+  const [skipPartPaid, setSkipPartPaid] = useState(false);
+  const [coolingDays, setCoolingDays] = useState("0");
+  const [badDebtDays, setBadDebtDays] = useState("0");
+  const [savingRules, setSavingRules] = useState(false);
+  const [rulesSaved, setRulesSaved] = useState(false);
+  const [rulesError, setRulesError] = useState<string | null>(null);
+
+  // Activity log filters
+  const [statusFilter, setStatusFilter] = useState<"ALL" | ReminderLogRow["status"]>("ALL");
+  const [typeFilter, setTypeFilter] = useState<"ALL" | ReminderLogRow["type"]>("ALL");
+
   function load() {
     setLoading(true);
     Promise.all([
@@ -43,6 +56,9 @@ export default function RemindersPage() {
         setSettings(s);
         setUpcomingDays(String(s.reminderUpcomingDays));
         setOverdueDays(s.reminderOverdueDays);
+        setSkipPartPaid(s.reminderSkipPartPaid);
+        setCoolingDays(String(s.reminderSkipIfPaidWithinDays));
+        setBadDebtDays(String(s.reminderBadDebtAfterDays));
         setEmailConnected(integ.email);
         setLogs(l);
       })
@@ -78,6 +94,61 @@ export default function RemindersPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function saveRules(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingRules(true);
+    setRulesSaved(false);
+    setRulesError(null);
+    try {
+      const updated = await api.patch<ReminderSettings>("/api/org/reminder-settings", {
+        reminderSkipPartPaid: skipPartPaid,
+        reminderSkipIfPaidWithinDays: Number(coolingDays),
+        reminderBadDebtAfterDays: Number(badDebtDays),
+      });
+      setSettings(updated);
+      setRulesSaved(true);
+    } catch (err) {
+      setRulesError(err instanceof ApiError ? err.message : "Could not save rules.");
+    } finally {
+      setSavingRules(false);
+    }
+  }
+
+  async function toggleDigest(key: "digestDailyEnabled" | "digestWeeklyEnabled") {
+    if (!settings) return;
+    const next = !settings[key];
+    setSettings({ ...settings, [key]: next });
+    try {
+      await api.patch("/api/org/reminder-settings", { [key]: next });
+    } catch {
+      setSettings({ ...settings, [key]: !next }); // revert
+    }
+  }
+
+  const filteredLogs = useMemo(
+    () =>
+      logs.filter(
+        (l) => (statusFilter === "ALL" || l.status === statusFilter) && (typeFilter === "ALL" || l.type === typeFilter)
+      ),
+    [logs, statusFilter, typeFilter]
+  );
+
+  function exportCsv() {
+    downloadCsv(
+      `reminder-activity-${new Date().toISOString().slice(0, 10)}.csv`,
+      filteredLogs.map((l) => ({
+        "Sent at": new Date(l.sentAt).toLocaleString("en-IN"),
+        Invoice: l.invoiceNumber,
+        Customer: l.customerName,
+        Milestone: l.type === "UPCOMING" ? `Due in ${l.daysOffset}d` : `${l.daysOffset}d overdue`,
+        Channel: l.channel,
+        Status: l.status,
+        Recipient: l.recipientEmail ?? "",
+        Note: l.errorMessage ?? "",
+      }))
+    );
   }
 
   return (
@@ -164,7 +235,136 @@ export default function RemindersPage() {
       </Card>
 
       <Card>
-        <CardHeader><h2 className="font-semibold text-ink">Reminder Activity</h2></CardHeader>
+        <CardHeader><h2 className="font-semibold text-ink">Reminder Rules</h2></CardHeader>
+        <CardBody className="space-y-4">
+          <p className="text-sm text-ink-soft">
+            Decide who gets chased and when the chasing stops. Anything skipped by a rule still shows in the
+            activity log below as &ldquo;Skipped&rdquo; with the reason, so you can always see why a customer
+            wasn&rsquo;t contacted.
+          </p>
+          <form onSubmit={saveRules} className="space-y-4">
+            <label className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
+              <span>
+                <span className="block text-sm font-medium text-ink">Don&rsquo;t remind on part payment</span>
+                <span className="block text-xs text-ink-soft">Skip invoices that already have a partial payment recorded &mdash; the customer is clearly engaged.</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={skipPartPaid}
+                disabled={!canManage}
+                onChange={(e) => { setSkipPartPaid(e.target.checked); setRulesSaved(false); }}
+                className="mt-1 h-4 w-4 accent-blue"
+              />
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm">
+                <span className="font-medium text-ink">Cooling period after a payment (days)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={coolingDays}
+                  disabled={!canManage}
+                  onChange={(e) => { setCoolingDays(e.target.value); setRulesSaved(false); }}
+                  className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm disabled:bg-bg disabled:text-ink-soft"
+                />
+                <span className="mt-1 block text-xs text-ink-soft">No reminders to a customer who paid anything in the last N days. 0 = off.</span>
+              </label>
+              <label className="block text-sm">
+                <span className="font-medium text-ink">Stop reminding after (days overdue)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={badDebtDays}
+                  disabled={!canManage}
+                  onChange={(e) => { setBadDebtDays(e.target.value); setRulesSaved(false); }}
+                  className="mt-1.5 w-full rounded-lg border border-border px-3.5 py-2.5 text-sm disabled:bg-bg disabled:text-ink-soft"
+                />
+                <span className="mt-1 block text-xs text-ink-soft">Past this, it&rsquo;s a bad-debt / legal matter, not a nudge. 0 = keep reminding.</span>
+              </label>
+            </div>
+            {canManage && (
+              <div>
+                <Button type="submit" size="sm" disabled={savingRules}>
+                  {savingRules ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save rules"}
+                </Button>
+                {rulesSaved && <span className="ml-3 text-xs text-success">Saved.</span>}
+                {rulesError && <span className="ml-3 text-xs text-error">{rulesError}</span>}
+              </div>
+            )}
+          </form>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader><h2 className="font-semibold text-ink">My Reports (owner digest)</h2></CardHeader>
+        <CardBody className="space-y-1">
+          <p className="mb-3 text-sm text-ink-soft">
+            Summaries delivered to <em>you</em>, not to your customers. Emailed to every owner and admin of this
+            organisation by the same daily job, using live numbers from your invoices and payments.
+          </p>
+          {(
+            [
+              { key: "digestDailyEnabled", label: "Daily digest", desc: "Every morning: yesterday's collections, what became overdue, what's due in the next 7 days, top overdue customers." },
+              { key: "digestWeeklyEnabled", label: "Weekly digest", desc: "Monday morning: the past week's collections plus a full ageing breakdown." },
+            ] as const
+          ).map((d) => (
+            <div key={d.key} className="flex items-center justify-between gap-4 border-b border-border py-3 last:border-0">
+              <div>
+                <p className="text-sm font-medium text-ink">{d.label}</p>
+                <p className="text-xs text-ink-soft">{d.desc}</p>
+              </div>
+              <button
+                type="button"
+                onClick={canManage ? () => toggleDigest(d.key) : undefined}
+                disabled={!canManage || !settings}
+                aria-pressed={settings?.[d.key] ?? false}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${settings?.[d.key] ? "bg-blue" : "bg-border"}`}
+              >
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${settings?.[d.key] ? "translate-x-5" : "translate-x-0.5"}`} />
+              </button>
+            </div>
+          ))}
+          {emailConnected === true && (
+            <p className="pt-2 text-xs text-ink-soft">
+              Delivery uses the same Resend sender as customer reminders &mdash; on the free tier only the Resend
+              account&rsquo;s own verified address receives mail until a sending domain is verified.
+            </p>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-ink">Reminder Activity</h2>
+          <div className="flex items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+              aria-label="Filter by status"
+            >
+              <option value="ALL">All statuses</option>
+              <option value="SENT">Sent</option>
+              <option value="FAILED">Failed</option>
+              <option value="SKIPPED">Skipped</option>
+            </select>
+            <select
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
+              className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+              aria-label="Filter by milestone type"
+            >
+              <option value="ALL">All types</option>
+              <option value="UPCOMING">Upcoming</option>
+              <option value="OVERDUE">Overdue</option>
+            </select>
+            <Button type="button" size="sm" variant="outline" onClick={exportCsv} disabled={filteredLogs.length === 0}>
+              <Download className="h-3.5 w-3.5" /> Export CSV
+            </Button>
+          </div>
+        </CardHeader>
         <CardBody>
           {logs.length === 0 && !loading && (
             <p className="text-sm text-ink-soft">
@@ -172,7 +372,10 @@ export default function RemindersPage() {
               milestones above, so this fills in as real invoices become due.
             </p>
           )}
-          {logs.length > 0 && (
+          {logs.length > 0 && filteredLogs.length === 0 && (
+            <p className="text-sm text-ink-soft">No reminders match these filters.</p>
+          )}
+          {filteredLogs.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
@@ -185,7 +388,7 @@ export default function RemindersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {logs.map((l) => (
+                  {filteredLogs.map((l) => (
                     <tr key={l.id} className="border-b border-border last:border-0">
                       <td className="py-2 pr-4 font-medium text-ink">{l.invoiceNumber}</td>
                       <td className="py-2 pr-4 text-ink-soft">{l.customerName}</td>

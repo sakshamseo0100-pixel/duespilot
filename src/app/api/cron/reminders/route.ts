@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runReminderSweep } from "@/lib/reminder-engine";
+import { runOwnerDigests } from "@/lib/digest";
 import { sweepExpiredAdminGrants } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +25,11 @@ export async function GET(req: NextRequest) {
     // effect the instant they lapse (checked live on every read), so this
     // is only about writing the audit record the spec asks for.
     const adminSweep = await sweepExpiredAdminGrants();
-    return NextResponse.json({ ok: true, ...result, adminSweep });
+    // Owner digests run after the customer reminders so "reminders sent
+    // today" is already reflected in the numbers. Opt-in per org; a failed
+    // send is logged and never fails the whole cron.
+    const digests = await runOwnerDigests();
+    return NextResponse.json({ ok: true, ...result, adminSweep, digests });
   } catch (err) {
     console.error("[cron/reminders] sweep failed:", err);
     return NextResponse.json(
