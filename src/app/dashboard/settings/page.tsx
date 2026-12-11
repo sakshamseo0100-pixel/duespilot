@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { Loader2 } from "lucide-react";
+import { Loader2, CreditCard, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { api, ApiError, type InvoiceRow, type CustomerRow, type PaymentRow, type FollowUpRow, type DisputeRow, type ReminderSettings } from "@/lib/api-client";
 import { downloadCsv } from "@/lib/csv";
@@ -97,6 +97,23 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardBody className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-light text-blue">
+              <CreditCard className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-semibold text-ink">Plan &amp; Billing</p>
+              <p className="text-xs text-ink-soft">Your plan, usage limits, temporary access and billing history.</p>
+            </div>
+          </div>
+          <Button href="/dashboard/billing" variant="outline" size="sm">
+            Open <ArrowRight className="h-4 w-4" />
+          </Button>
+        </CardBody>
+      </Card>
+
       <Card>
         <CardHeader><h2 className="font-semibold text-ink">Organisation</h2></CardHeader>
         <CardBody>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend,
 } from "recharts";
-import { Wallet, AlertTriangle, CalendarClock, TrendingUp, Loader2, Users, FileText, ShieldAlert, CheckCheck, BarChart3, LineChart as LineChartIcon } from "lucide-react";
+import { Wallet, AlertTriangle, CalendarClock, TrendingUp, Loader2, Users, FileText, ShieldAlert, CheckCheck, BarChart3, LineChart as LineChartIcon, ChevronDown } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatINR, formatDate } from "@/lib/utils";
@@ -36,6 +36,7 @@ export default function OverviewPage() {
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [nowMs] = useState(() => Date.now());
+  const [activityOpen, setActivityOpen] = useState(false);
 
   const [range, setRange] = useState(() => {
     const r = presetRange("last30");
@@ -303,16 +304,29 @@ export default function OverviewPage() {
       </div>
 
       <Card>
-        <CardHeader><h2 className="font-semibold text-ink">Recent Activity</h2></CardHeader>
-        <CardBody className="space-y-3">
-          {activity.length === 0 && <p className="text-sm text-ink-soft">No activity recorded yet.</p>}
-          {activity.map((a) => (
-            <div key={a.id} className="flex items-center justify-between gap-4 border-b border-border pb-3 last:border-0 last:pb-0">
-              <p className="text-sm text-ink">{a.detail ?? a.action.replace(/\./g, " ")}</p>
-              <span className="shrink-0 text-xs text-ink-soft">{formatDate(a.createdAt)}</span>
-            </div>
-          ))}
-        </CardBody>
+        <button
+          type="button"
+          onClick={() => setActivityOpen((o) => !o)}
+          className="flex w-full items-center justify-between gap-2 px-5 py-4 text-left"
+          aria-expanded={activityOpen}
+        >
+          <h2 className="font-semibold text-ink">Recent Activity</h2>
+          <span className="flex items-center gap-1.5 text-xs font-medium text-ink-soft">
+            {activityOpen ? "Hide" : "Show"} history
+            <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${activityOpen ? "rotate-180" : ""}`} />
+          </span>
+        </button>
+        {activityOpen && (
+          <CardBody className="space-y-3 border-t border-border pt-4">
+            {activity.length === 0 && <p className="text-sm text-ink-soft">No activity recorded yet.</p>}
+            {activity.map((a) => (
+              <div key={a.id} className="flex items-center justify-between gap-4 border-b border-border pb-3 last:border-0 last:pb-0">
+                <p className="text-sm text-ink">{a.detail ?? a.action.replace(/\./g, " ")}</p>
+                <span className="shrink-0 text-xs text-ink-soft">{formatDate(a.createdAt)}</span>
+              </div>
+            ))}
+          </CardBody>
+        )}
       </Card>
     </div>
   );

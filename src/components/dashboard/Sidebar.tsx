@@ -15,7 +15,6 @@ import {
   Settings,
   ExternalLink,
   ListOrdered,
-  CreditCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/components/dashboard/SessionContext";
@@ -31,7 +30,6 @@ const nav = [
   { label: "Disputes", href: "/dashboard/disputes", icon: ShieldAlert },
   { label: "Reports", href: "/dashboard/reports", icon: FileBarChart },
   { label: "Team & Users", href: "/dashboard/team", icon: UsersRound },
-  { label: "Plan & Billing", href: "/dashboard/billing", icon: CreditCard },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
@@ -52,7 +50,12 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
       </Link>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2 scrollbar-thin">
         {items.map((item) => {
-          const active = item.href === "/dashboard" ? pathname === item.href : pathname?.startsWith(item.href);
+          // Plan & Billing now lives inside Settings rather than its own nav
+          // item, so /dashboard/billing should still highlight "Settings".
+          const active =
+            item.href === "/dashboard"
+              ? pathname === item.href
+              : pathname?.startsWith(item.href) || (item.href === "/dashboard/settings" && pathname?.startsWith("/dashboard/billing"));
           return (
             <Link
               key={item.href}
