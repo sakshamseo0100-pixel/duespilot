@@ -32,3 +32,16 @@ export function daysBetween(a: string | Date, b: string | Date = new Date()) {
   const d2 = typeof b === "string" ? new Date(b) : b;
   return Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
 }
+
+/** Time-of-day greeting ("Good morning" / "Good afternoon" / "Good evening"). */
+export function timeOfDayGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+/** First word of a full name, for a friendlier, shorter greeting. */
+export function firstName(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] ?? fullName;
+}

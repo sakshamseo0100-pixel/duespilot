@@ -15,9 +15,12 @@ import { MiniStat } from "@/components/dashboard/MiniStat";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { MetricFilter, ALL_METRICS, type MetricKey } from "@/components/dashboard/MetricFilter";
 import { bucketActivity } from "@/lib/report-buckets";
-import { presetRange, toDateStr } from "@/lib/date-presets";
+import { presetRange, toDateStr, type PresetKey } from "@/lib/date-presets";
 import { generateDashboardAlerts } from "@/lib/report-insights";
 import { AlertCircle, Info } from "lucide-react";
+import { useSession } from "@/components/dashboard/SessionContext";
+import { QuickRangePills } from "@/components/dashboard/QuickRangePills";
+import { timeOfDayGreeting, firstName } from "@/lib/utils";
 
 type Summary = {
   totals: { totalOutstanding: number; overdueAmount: number; dueThisWeek: number; paidLast30Days: number };
@@ -30,6 +33,7 @@ type Summary = {
 type ActivityItem = { id: string; action: string; entityType: string; detail: string | null; createdAt: string };
 
 export default function OverviewPage() {
+  const session = useSession();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [openTasks, setOpenTasks] = useState<FollowUpRow[]>([]);
   const [allFollowUps, setAllFollowUps] = useState<FollowUpRow[]>([]);
@@ -42,6 +46,13 @@ export default function OverviewPage() {
     const r = presetRange("last30");
     return { start: toDateStr(r.start), end: toDateStr(r.end) };
   });
+  const [activePreset, setActivePreset] = useState<PresetKey | null>("last30");
+
+  function applyQuickRange(key: PresetKey) {
+    const r = presetRange(key);
+    setRange({ start: toDateStr(r.start), end: toDateStr(r.end) });
+    setActivePreset(key);
+  }
   const [bizActivity, setBizActivity] = useState<RangeReport | null>(null);
   const [bizLoading, setBizLoading] = useState(true);
   const [metrics, setMetrics] = useState<Set<MetricKey>>(new Set(ALL_METRICS));
@@ -82,6 +93,16 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-ink">
+            {timeOfDayGreeting()}, {firstName(session.name)}! 👋
+          </h2>
+          <p className="text-sm text-ink-soft">Here&apos;s what&apos;s happening with your receivables today.</p>
+        </div>
+        <QuickRangePills active={activePreset} onChange={applyQuickRange} />
+      </div>
+
       <OnboardingChecklist />
 
       <div data-tour="dashboard-stats" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -146,7 +167,14 @@ export default function OverviewPage() {
                   <LineChartIcon className="h-3.5 w-3.5" /> Line
                 </button>
               </div>
-              <DateRangePicker start={range.start} end={range.end} onChange={(start, end) => setRange({ start, end })} />
+              <DateRangePicker
+                start={range.start}
+                end={range.end}
+                onChange={(start, end) => {
+                  setRange({ start, end });
+                  setActivePreset(null);
+                }}
+              />
             </div>
           </div>
           <MetricFilter selected={metrics} onChange={setMetrics} />

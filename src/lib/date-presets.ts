@@ -5,7 +5,7 @@
 
 export type PresetKey =
   | "today" | "yesterday" | "thisWeek" | "last7" | "lastWeek" | "last28"
-  | "last30" | "thisMonth" | "lastMonth" | "last90" | "quarterToDate"
+  | "last30" | "thisMonth" | "lastMonth" | "last90" | "last365" | "quarterToDate"
   | "thisYear" | "lastYear" | "custom";
 
 export const PRESETS: { key: PresetKey; label: string }[] = [
@@ -19,6 +19,7 @@ export const PRESETS: { key: PresetKey; label: string }[] = [
   { key: "thisMonth", label: "This month" },
   { key: "lastMonth", label: "Last month" },
   { key: "last90", label: "Last 90 days" },
+  { key: "last365", label: "Last 365 days" },
   { key: "quarterToDate", label: "Quarter to date" },
   { key: "thisYear", label: "This year (Jan–Today)" },
   { key: "lastYear", label: "Last calendar year" },
@@ -71,6 +72,8 @@ export function presetRange(key: PresetKey): { start: Date; end: Date } {
     }
     case "last90":
       return { start: addDays(today, -89), end: today };
+    case "last365":
+      return { start: addDays(today, -364), end: today };
     case "quarterToDate": {
       const q = Math.floor(today.getMonth() / 3);
       return { start: new Date(today.getFullYear(), q * 3, 1), end: today };

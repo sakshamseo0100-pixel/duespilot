@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { useOnboarding } from "@/components/dashboard/onboarding/OnboardingContext";
+import { timeOfDayGreeting, firstName as getFirstName } from "@/lib/utils";
 
 // Two party-popper bursts aimed inward from the bottom corners, like
 // crackers going off on either side of the screen.
@@ -23,13 +24,6 @@ function fireWelcomeConfetti() {
     confetti({ ...common, particleCount: 45, angle: 65, spread: 65, origin: { x: 0.05, y: 0.7 } });
     confetti({ ...common, particleCount: 45, angle: 115, spread: 65, origin: { x: 0.95, y: 0.7 } });
   }, 200);
-}
-
-function greeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
 }
 
 // Original, in-house lines — not quotes from any real person or published
@@ -88,7 +82,7 @@ export function WelcomePopup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onboardingLoading, welcomeOpen, tourOpen]);
 
-  const firstName = session.name.split(" ")[0];
+  const firstName = getFirstName(session.name);
 
   return (
     <Modal open={open} onClose={() => setOpen(false)} title="">
@@ -98,7 +92,7 @@ export function WelcomePopup() {
             <Sparkles className="h-6 w-6" />
           </div>
           <h3 className="mt-3 text-xl font-semibold">
-            {greeting()}, {firstName}
+            {timeOfDayGreeting()}, {firstName}
           </h3>
           <p className="mt-1 text-sm text-white/80">Great to see you at {session.organizationName}.</p>
         </div>
