@@ -58,7 +58,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <Sidebar className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen" />
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar />
-          <main className="flex-1 p-4 sm:p-6">{children}</main>
+          {/* Extra bottom padding so page content (e.g. a collapsed card's
+              trailing label) never sits directly under the fixed "Ask AI"
+              launcher button in the bottom-right corner. */}
+          <main className="flex-1 p-4 pb-24 sm:p-6 sm:pb-28">{children}</main>
         </div>
       </div>
     </SessionProvider>
