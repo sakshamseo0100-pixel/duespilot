@@ -9,7 +9,7 @@ const variants = {
   primary: "bg-blue text-white hover:bg-[#1d4ed8] shadow-sm shadow-blue/20",
   navy: "bg-navy text-white hover:bg-navy-dark",
   teal: "bg-teal text-white hover:bg-[#0c8574]",
-  outline: "border border-border bg-white text-ink hover:border-navy/30 hover:bg-bg",
+  outline: "border border-border bg-surface text-ink hover:border-navy/30 hover:bg-bg",
   ghost: "text-ink hover:bg-bg",
   link: "text-blue hover:text-[#1d4ed8] underline-offset-4 hover:underline p-0",
 };

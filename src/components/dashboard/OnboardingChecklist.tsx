@@ -98,7 +98,7 @@ export function OnboardingChecklist() {
           <Link
             key={s.key}
             href={s.href}
-            className="flex items-start gap-2.5 rounded-lg border border-border bg-white p-3 transition hover:border-blue/40"
+            className="flex items-start gap-2.5 rounded-lg border border-border bg-surface p-3 transition hover:border-blue/40"
           >
             {s.done ? (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-teal" />

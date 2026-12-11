@@ -5,6 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { computeEffectiveStatus } from "@/lib/invoices";
+import { notify } from "@/lib/notifications";
 
 const STATUSES = ["OPEN", "UNDER_REVIEW", "AWAITING_CUSTOMER", "RESOLVED", "REJECTED"] as const;
 
@@ -84,6 +85,19 @@ export async function PATCH(
       entityId: id,
       detail: body.status ? `Status -> ${body.status}` : undefined,
     });
+
+    if (body.status !== undefined && body.status !== existing.status && updated.assignedToId) {
+      await notify({
+        organizationId: user.organizationId,
+        userId: updated.assignedToId,
+        type: "DISPUTE",
+        title: `Dispute status changed: ${body.status}`,
+        body: `A dispute assigned to you changed to ${body.status}.`,
+        link: `/dashboard/disputes`,
+        entityType: "Dispute",
+        entityId: id,
+      });
+    }
 
     return NextResponse.json(updated);
   } catch (err) {

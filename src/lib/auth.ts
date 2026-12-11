@@ -99,6 +99,7 @@ export type SessionUser = {
   // to the /admin shell, which manages every signed-up organization.
   isPlatformAdmin: boolean;
   platformAdminRole: PlatformAdminRole | null;
+  avatarUrl: string | null;
   // Present only when getCurrentUser() is returning a platform admin's
   // identity layered onto a target organization via an active support
   // session (see supportAccessSessions in schema.ts). null for every normal
@@ -171,6 +172,7 @@ async function resolveRealUser(): Promise<SessionUser | null> {
       organizationName: organizations.name,
       orgStatus: organizations.status,
       platformAdminRoleId: platformAdmins.roleId,
+      avatarUrl: users.avatarUrl,
     })
     .from(sessions)
     .innerJoin(users, eq(sessions.userId, users.id))
@@ -195,6 +197,7 @@ async function resolveRealUser(): Promise<SessionUser | null> {
     orgStatus: row.orgStatus,
     isPlatformAdmin: row.platformAdminRoleId !== null,
     platformAdminRole: (row.platformAdminRoleId as PlatformAdminRole | null) ?? null,
+    avatarUrl: row.avatarUrl,
     supportSession: null,
   };
 }
@@ -264,6 +267,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     orgStatus: session.orgStatus,
     isPlatformAdmin: true,
     platformAdminRole: real.platformAdminRole,
+    avatarUrl: real.avatarUrl,
     supportSession: {
       id: session.id,
       reason: session.reason,

@@ -5,6 +5,7 @@ import { and, eq, sql, desc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { applyAllocations } from "@/lib/payments";
+import { notifyOrgManagers } from "@/lib/notifications";
 
 const METHODS = ["NEFT", "RTGS", "IMPS", "UPI", "CHEQUE", "OTHER"] as const;
 
@@ -166,6 +167,16 @@ export async function POST(req: NextRequest) {
       entityType: "Payment",
       entityId: payment.id,
       detail: `Recorded ${method} payment of ${amount} with ${allocations.length} allocation(s)`,
+    });
+
+    await notifyOrgManagers({
+      organizationId: user.organizationId,
+      type: "PAYMENT",
+      title: `Payment of ₹${amount.toLocaleString("en-IN")} recorded`,
+      body: `${method} payment recorded by ${user.name}.`,
+      link: "/dashboard/reconciliation",
+      entityType: "Payment",
+      entityId: payment.id,
     });
 
     return NextResponse.json(payment, { status: 201 });

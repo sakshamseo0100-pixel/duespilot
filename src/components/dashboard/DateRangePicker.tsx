@@ -61,14 +61,14 @@ export function DateRangePicker({
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-lg border border-border bg-white px-3 py-1.5 text-sm font-medium text-ink hover:border-blue/40"
+        className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:border-blue/40"
       >
         <Calendar className="h-4 w-4 text-ink-soft" />
         {formatRangeLabel(start, end)}
       </button>
 
       {open && (
-        <div className="absolute right-0 z-30 mt-2 flex w-[320px] overflow-hidden rounded-xl border border-border bg-white shadow-xl">
+        <div className="absolute right-0 z-30 mt-2 flex w-[320px] overflow-hidden rounded-xl border border-border bg-surface shadow-xl">
           <div className="max-h-80 w-36 shrink-0 overflow-y-auto border-r border-border py-2">
             {PRESETS.map((p) => (
               <button

@@ -117,7 +117,7 @@ export default function RemindersPage() {
                     your Resend account itself is verified with &mdash; not to your actual customers &mdash; until you
                     verify your own sending domain. Until then, expect customer-facing sends below to show
                     &ldquo;Failed&rdquo; with Resend&rsquo;s rejection reason. Once a domain is verified and
-                    <code className="mx-1 rounded bg-white px-1 py-0.5 font-mono">EMAIL_FROM</code>
+                    <code className="mx-1 rounded bg-surface px-1 py-0.5 font-mono">EMAIL_FROM</code>
                     is updated, the same job starts reaching customers with no code changes.
                   </span>
                 </div>

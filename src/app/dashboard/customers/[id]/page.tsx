@@ -160,7 +160,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-bold text-navy">{customer.businessName}</h2>
+                <h2 className="text-xl font-bold text-ink">{customer.businessName}</h2>
                 <Badge tone="neutral">{customer.code}</Badge>
                 <Badge tone={RISK_TONE[customer.riskTier]}>{customer.riskTier} risk</Badge>
               </div>
@@ -487,7 +487,7 @@ function PropertyRow({ icon: Icon, label, value }: { icon: React.ComponentType<{
 
 function QuickStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-border bg-white p-3.5">
+    <div className="rounded-xl border border-border bg-surface p-3.5">
       <p className="text-xs text-ink-soft">{label}</p>
       <p className="mt-1 text-lg font-bold text-ink">{value}</p>
     </div>

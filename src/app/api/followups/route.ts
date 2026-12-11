@@ -4,6 +4,7 @@ import { followUps, customers, invoices, users } from "@/db/schema";
 import { and, eq, desc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
+import { notify } from "@/lib/notifications";
 
 export async function GET(req: NextRequest) {
   try {
@@ -89,6 +90,19 @@ export async function POST(req: NextRequest) {
       entityType: "FollowUp",
       entityId: created.id,
     });
+
+    if (created.assignedToId && created.assignedToId !== user.id) {
+      await notify({
+        organizationId: user.organizationId,
+        userId: created.assignedToId,
+        type: "FOLLOWUP",
+        title: "A follow-up was assigned to you",
+        body: created.nextAction ?? undefined,
+        link: "/dashboard/followups",
+        entityType: "FollowUp",
+        entityId: created.id,
+      });
+    }
 
     return NextResponse.json(created, { status: 201 });
   } catch (err) {

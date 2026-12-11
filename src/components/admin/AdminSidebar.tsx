@@ -11,6 +11,7 @@ import {
   Inbox,
   ListChecks,
   LifeBuoy,
+  Ticket,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/components/dashboard/SessionContext";
@@ -18,6 +19,7 @@ import { useSession } from "@/components/dashboard/SessionContext";
 const nav = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard },
   { label: "Businesses", href: "/admin/businesses", icon: Building2 },
+  { label: "Support Tickets", href: "/admin/tickets", icon: Ticket },
   { label: "Temporary Access", href: "/admin/temporary-access", icon: Clock },
   { label: "Support Sessions", href: "/admin/support", icon: LifeBuoy },
   { label: "Audit Logs", href: "/admin/audit-logs", icon: ScrollText },

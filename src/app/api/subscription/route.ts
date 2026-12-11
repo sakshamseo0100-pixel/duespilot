@@ -6,6 +6,8 @@ import { getCurrentUser, requireRole, CAN_MANAGE_TEAM } from "@/lib/auth";
 import { errorResponse, ValidationError } from "@/lib/api-helpers";
 import { getOrgSubscription, changePlan, hasFeature } from "@/lib/subscription";
 import type { PlanKey } from "@/lib/plans";
+import { planDisplayName } from "@/lib/plans";
+import { notifyOrgManagers } from "@/lib/notifications";
 
 export async function GET() {
   try {
@@ -74,6 +76,16 @@ export async function POST(req: NextRequest) {
     });
 
     const after = await getOrgSubscription(user.organizationId);
+
+    await notifyOrgManagers({
+      organizationId: user.organizationId,
+      type: "SUBSCRIPTION",
+      title: `Plan changed to ${planDisplayName(toPlanKey)}`,
+      body: `${user.name} changed the plan from ${planDisplayName(current.planKey)} to ${planDisplayName(toPlanKey)}.`,
+      link: "/dashboard/billing",
+      entityType: "Subscription",
+    });
+
     return NextResponse.json(after);
   } catch (err) {
     return errorResponse(err);

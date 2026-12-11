@@ -74,7 +74,7 @@ export default function TeamPage() {
           <p className="font-semibold text-ink">Account created for {lastInvite.email}</p>
           <p className="mt-1 text-ink-soft">
             No email provider is configured yet (see Settings), so share this temporary password with them
-            directly: <code className="rounded bg-white px-1.5 py-0.5 font-mono text-xs">{lastInvite.temporaryPassword}</code>
+            directly: <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs">{lastInvite.temporaryPassword}</code>
           </p>
         </Card>
       )}

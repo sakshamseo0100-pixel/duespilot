@@ -50,6 +50,60 @@ export async function sendSignupAlert(info: {
   }
 }
 
+// Fire-and-forget alert to the DuesPilot support team whenever a customer
+// raises a support ticket. Sent to a configurable address, never a
+// hardcoded personal one — see SUPPORT_TICKET_EMAIL in docs/DEPLOYMENT.md.
+// Falls back to OWNER_ALERT_EMAIL (already used for signup alerts) if no
+// dedicated support address has been configured, so this never silently
+// does nothing just because one env var was missed. Never throws: a failed
+// alert must never break ticket creation itself — the ticket is saved
+// either way (see the route, which records emailSent accordingly).
+export async function sendSupportTicketAlert(info: {
+  ticketNumber: string;
+  businessName: string;
+  userName: string;
+  userEmail: string;
+  planName: string;
+  category: string;
+  priority: string;
+  subject: string;
+  description: string;
+  adminTicketUrl: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const alertTo = process.env.SUPPORT_TICKET_EMAIL || process.env.OWNER_ALERT_EMAIL;
+  if (!alertTo) {
+    return { ok: false, error: "No SUPPORT_TICKET_EMAIL (or OWNER_ALERT_EMAIL) configured." };
+  }
+  if (!emailConfigured()) {
+    return { ok: false, error: "RESEND_API_KEY is not set." };
+  }
+
+  return sendEmail({
+    to: alertTo,
+    subject: `New Support Ticket — ${info.ticketNumber} — ${info.subject}`,
+    html: `
+      <div style="font-family: sans-serif; font-size: 14px; color: #10243a;">
+        <p>A new support ticket was raised on DuesPilot.</p>
+        <table style="border-collapse: collapse;">
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Ticket ID</td><td><strong>${escapeHtml(info.ticketNumber)}</strong></td></tr>
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Business</td><td>${escapeHtml(info.businessName)}</td></tr>
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Raised by</td><td>${escapeHtml(info.userName)}</td></tr>
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Registered email</td><td>${escapeHtml(info.userEmail)}</td></tr>
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Subscription plan</td><td>${escapeHtml(info.planName)}</td></tr>
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Category</td><td>${escapeHtml(info.category)}</td></tr>
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Priority</td><td>${escapeHtml(info.priority)}</td></tr>
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Submitted</td><td>${new Date().toLocaleString("en-IN")}</td></tr>
+        </table>
+        <p style="margin-top: 12px; color: #52627a;">Description:</p>
+        <p style="white-space: pre-wrap;">${escapeHtml(info.description)}</p>
+        <p style="margin-top: 16px;">
+          <a href="${info.adminTicketUrl}" style="color: #2563eb;">Open this ticket in the Super Admin panel &rarr;</a>
+        </p>
+      </div>
+    `,
+  });
+}
+
 function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")

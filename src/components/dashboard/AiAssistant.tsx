@@ -69,7 +69,7 @@ export function AiAssistant() {
       {/* Slide-over panel */}
       <div
         className={cn(
-          "fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l border-border bg-white shadow-2xl transition-transform duration-200",
+          "fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l border-border bg-surface shadow-2xl transition-transform duration-200",
           open ? "translate-x-0" : "translate-x-full"
         )}
       >

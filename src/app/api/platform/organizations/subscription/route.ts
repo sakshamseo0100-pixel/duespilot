@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser, AuthError } from "@/lib/auth";
 import { errorResponse, ValidationError } from "@/lib/api-helpers";
 import { changePlan, getOrgSubscription } from "@/lib/subscription";
-import type { PlanKey } from "@/lib/plans";
+import { planDisplayName, type PlanKey } from "@/lib/plans";
+import { notifyOrgManagers } from "@/lib/notifications";
 
 const VALID_PLANS: PlanKey[] = ["FREE", "STARTER", "GROWTH", "CUSTOM"];
 
@@ -62,6 +63,16 @@ export async function PATCH(req: NextRequest) {
     });
 
     const after = await getOrgSubscription(organizationId);
+
+    await notifyOrgManagers({
+      organizationId,
+      type: "SUBSCRIPTION",
+      title: `Your plan is now ${planDisplayName(toPlanKey)}`,
+      body: `Your DuesPilot plan was updated by our team from ${planDisplayName(before.planKey)} to ${planDisplayName(toPlanKey)}.`,
+      link: "/dashboard/billing",
+      entityType: "Subscription",
+    });
+
     return NextResponse.json(after);
   } catch (err) {
     return errorResponse(err);

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Search, Download, Plus, Eye, Wallet, Ban, Upload, Loader2, Image as ImageIcon, Trash2, Paperclip } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -33,13 +34,17 @@ const CAN_WRITE_ROLES = ["OWNER", "ADMIN", "FINANCE_MANAGER", "ACCOUNTS_EXECUTIV
 export default function InvoicesPage() {
   const session = useSession();
   const canWrite = CAN_WRITE_ROLES.includes(session.role);
+  // Lets the global search in the top bar deep-link here with a term
+  // pre-filled (/dashboard/invoices?search=INV-1234) — purely additive,
+  // doesn't change anything for a visit with no query param.
+  const searchParams = useSearchParams();
 
   const [rows, setRows] = useState<InvoiceRow[]>([]);
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("dueDate");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");

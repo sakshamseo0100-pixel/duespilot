@@ -104,6 +104,46 @@ export const reminderStatusEnum = pgEnum("reminder_status", [
 
 export const orgStatusEnum = pgEnum("org_status", ["ACTIVE", "SUSPENDED"]);
 
+export const ticketCategoryEnum = pgEnum("ticket_category", [
+  "TECHNICAL_ISSUE",
+  "INVOICE_MANAGEMENT",
+  "PAYMENT_RECONCILIATION",
+  "CUSTOMER_MANAGEMENT",
+  "ACCOUNT_LOGIN",
+  "SUBSCRIPTION_BILLING",
+  "FEATURE_REQUEST",
+  "OTHER",
+]);
+
+export const ticketPriorityEnum = pgEnum("ticket_priority", ["LOW", "MEDIUM", "HIGH", "URGENT"]);
+
+export const ticketStatusEnum = pgEnum("ticket_status", [
+  "OPEN",
+  "IN_PROGRESS",
+  "WAITING_FOR_CUSTOMER",
+  "RESOLVED",
+  "CLOSED",
+]);
+
+// Who wrote a given ticket message: the customer who raised it, a DuesPilot
+// admin replying, or an automated system entry (e.g. "Status changed to In
+// Progress") used to build the ticket's visible history without a separate
+// status-history table.
+export const ticketMessageAuthorEnum = pgEnum("ticket_message_author", ["CUSTOMER", "ADMIN", "SYSTEM"]);
+
+export type TicketCategory = (typeof ticketCategoryEnum.enumValues)[number];
+export type TicketPriority = (typeof ticketPriorityEnum.enumValues)[number];
+export type TicketStatus = (typeof ticketStatusEnum.enumValues)[number];
+
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "PAYMENT",
+  "FOLLOWUP",
+  "DISPUTE",
+  "TICKET",
+  "SUBSCRIPTION",
+  "SYSTEM",
+]);
+
 // ---------------------------------------------------------------------------
 // Organizations & users
 // ---------------------------------------------------------------------------
@@ -199,6 +239,12 @@ export const users = pgTable(
     // request) — shown on the Super Admin businesses list. Null until the
     // first login after this column was added.
     lastLoginAt: timestamp("last_login_at"),
+    // Personal profile fields, editable from Dashboard > My Profile. All
+    // optional — nothing backfills these for existing users, so they show
+    // as empty until a person fills them in themselves. Never fabricated.
+    phone: text("phone"),
+    designation: text("designation"),
+    avatarUrl: text("avatar_url"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -770,6 +816,124 @@ export const auditLogs = pgTable(
   (t) => [
     index("audit_org_idx").on(t.organizationId),
     index("audit_org_entity_idx").on(t.organizationId, t.entityType),
+  ]
+);
+
+// ---------------------------------------------------------------------------
+// Support tickets — customer-raised complaints/issues, handled by the
+// DuesPilot team from the Super Admin panel. Strictly organisation-scoped on
+// the read side: a customer can only ever see tickets whose organizationId
+// matches their own session (enforced in the API routes, not just the UI).
+// ---------------------------------------------------------------------------
+
+export const supportTickets = pgTable(
+  "support_tickets",
+  {
+    id: id(),
+    // Human-facing reference shown to the customer and in the admin panel,
+    // e.g. "DP-2026-00001". Generated server-side at creation time, never
+    // user-supplied. Unique so two tickets can never collide.
+    ticketNumber: text("ticket_number").notNull().unique(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => users.id),
+    subject: text("subject").notNull(),
+    category: ticketCategoryEnum("category").notNull(),
+    priority: ticketPriorityEnum("priority").notNull().default("MEDIUM"),
+    description: text("description").notNull(),
+    status: ticketStatusEnum("status").notNull().default("OPEN"),
+    // A DuesPilot team member (platform_admins.id), not a customer-side
+    // user — tickets are assigned within the support team, never to the
+    // organisation that raised them.
+    assignedToAdminId: text("assigned_to_admin_id").references(() => platformAdmins.id),
+    // Snapshot of the org's plan at submission time, shown on the ticket so
+    // support has context even if the org's plan changes later.
+    planKeyAtSubmission: planKeyEnum("plan_key_at_submission").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at"),
+  },
+  (t) => [
+    index("tickets_org_idx").on(t.organizationId),
+    index("tickets_org_status_idx").on(t.organizationId, t.status),
+    index("tickets_status_idx").on(t.status),
+  ]
+);
+
+export const supportTicketAttachments = pgTable(
+  "support_ticket_attachments",
+  {
+    id: id(),
+    ticketId: text("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    fileUrl: text("file_url").notNull(),
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    uploadedByUserId: text("uploaded_by_user_id").references(() => users.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("ticket_attachments_ticket_idx").on(t.ticketId)]
+);
+
+// Every reply, internal note and system status-change entry on a ticket,
+// in one chronologically ordered table. `internal` entries (admin-only
+// notes) are filtered out before anything is shown to the customer — that
+// filter lives in the API route, not just the UI, so it can't leak by a
+// front-end bug.
+export const supportTicketMessages = pgTable(
+  "support_ticket_messages",
+  {
+    id: id(),
+    ticketId: text("ticket_id")
+      .notNull()
+      .references(() => supportTickets.id, { onDelete: "cascade" }),
+    authorType: ticketMessageAuthorEnum("author_type").notNull(),
+    authorUserId: text("author_user_id").references(() => users.id),
+    authorAdminId: text("author_admin_id").references(() => platformAdmins.id),
+    body: text("body").notNull(),
+    internal: boolean("internal").notNull().default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("ticket_messages_ticket_idx").on(t.ticketId)]
+);
+
+// ---------------------------------------------------------------------------
+// Notifications — the top-right bell. Rows are written at the moment of the
+// underlying event (payment recorded, dispute status changed, ticket
+// replied to, subscription change, etc.), scoped to a single recipient
+// user, with a readAt timestamp so "mark as read" has somewhere real to
+// write to rather than being UI-only state.
+// ---------------------------------------------------------------------------
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    type: notificationTypeEnum("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    // Where clicking the notification should navigate to, e.g.
+    // "/dashboard/invoices/abc123" or "/dashboard/support/tickets/DP-2026-00001".
+    link: text("link"),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    readAt: timestamp("read_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("notifications_user_idx").on(t.userId),
+    index("notifications_user_unread_idx").on(t.userId, t.readAt),
   ]
 );
 

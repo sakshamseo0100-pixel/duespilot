@@ -99,7 +99,7 @@ export default function BillingPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-navy">Plan &amp; Billing</h1>
+        <h1 className="text-xl font-bold text-ink">Plan &amp; Billing</h1>
         <p className="mt-1 text-sm text-ink-soft">
           Your current plan, usage against its limits, and billing history.
         </p>
@@ -123,7 +123,7 @@ export default function BillingPage() {
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">Current plan</p>
-            <h2 className="mt-1 text-lg font-bold text-navy">{planName(sub.planKey)}</h2>
+            <h2 className="mt-1 text-lg font-bold text-ink">{planName(sub.planKey)}</h2>
           </div>
           <div className="text-right">
             <p className="text-lg font-bold text-ink">{planPrice(sub.planKey)}</p>

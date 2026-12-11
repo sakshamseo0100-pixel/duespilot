@@ -232,13 +232,13 @@ export default function ReconciliationPage() {
           <div className="flex gap-1 rounded-lg bg-bg p-1 text-xs font-medium">
             <button
               onClick={() => setTab("recent")}
-              className={`rounded-md px-3 py-1.5 ${tab === "recent" ? "bg-white shadow-sm text-ink" : "text-ink-soft"}`}
+              className={`rounded-md px-3 py-1.5 ${tab === "recent" ? "bg-surface shadow-sm text-ink" : "text-ink-soft"}`}
             >
               All Payments
             </button>
             <button
               onClick={() => setTab("unallocated")}
-              className={`rounded-md px-3 py-1.5 ${tab === "unallocated" ? "bg-white shadow-sm text-ink" : "text-ink-soft"}`}
+              className={`rounded-md px-3 py-1.5 ${tab === "unallocated" ? "bg-surface shadow-sm text-ink" : "text-ink-soft"}`}
             >
               Unallocated
             </button>
