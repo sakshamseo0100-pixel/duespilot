@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Shield, Mail, Loader2 } from "lucide-react";
+import { Plus, Shield, Mail, Loader2, Send } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -35,6 +35,8 @@ export default function TeamPage() {
   const [submitting, setSubmitting] = useState(false);
   const [emailConnected, setEmailConnected] = useState<boolean | null>(null);
   const [lastInvite, setLastInvite] = useState<InviteResult | null>(null);
+  const [resendingId, setResendingId] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
 
   function load() {
     setLoading(true);
@@ -51,6 +53,20 @@ export default function TeamPage() {
       load();
     } catch {
       /* no-op; list stays as-is */
+    }
+  }
+
+  async function resendInvite(user: TeamUserRow) {
+    setResendingId(user.id);
+    setResendError(null);
+    try {
+      const result = await api.post<InviteResult>(`/api/team/${user.id}/resend-invite`, {});
+      setLastInvite(result);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setResendError(err instanceof ApiError ? err.message : "Could not resend invite.");
+    } finally {
+      setResendingId(null);
     }
   }
 
@@ -86,7 +102,7 @@ export default function TeamPage() {
       {lastInvite && (
         <Card className="border-blue-light bg-blue-light/40 p-4 text-sm">
           <p className="font-semibold text-ink">
-            {lastInvite.emailSent ? `Invite email sent to ${lastInvite.email}` : `Account created for ${lastInvite.email}`}
+            {lastInvite.emailSent ? `Invite email sent to ${lastInvite.email}` : `Account ready for ${lastInvite.email}`}
           </p>
           <p className="mt-1 text-ink-soft">
             {lastInvite.emailSent
@@ -105,6 +121,7 @@ export default function TeamPage() {
           )}
         </CardHeader>
         <CardBody className="space-y-3">
+          {resendError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{resendError}</p>}
           {loading && <Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" />}
           {!loading && team.map((m) => (
             <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
@@ -119,6 +136,17 @@ export default function TeamPage() {
               </div>
               <div className="flex items-center gap-2">
                 <Badge tone="blue"><Shield className="h-3 w-3" /> {ROLE_LABELS[m.role]}</Badge>
+                {canManage && m.id !== session.id && m.active && (
+                  <button
+                    type="button"
+                    onClick={() => resendInvite(m)}
+                    disabled={resendingId === m.id}
+                    title="Issue a new temporary password and email the invite again"
+                    className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-ink hover:bg-bg disabled:opacity-60"
+                  >
+                    {resendingId === m.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />} Resend invite
+                  </button>
+                )}
                 {canManage && m.id !== session.id ? (
                   <button onClick={() => toggleActive(m)}>
                     <Badge tone={m.active ? "success" : "neutral"}>{m.active ? "Active" : "Deactivated"}</Badge>
@@ -167,7 +195,16 @@ export default function TeamPage() {
               ))}
             </select>
           </label>
-          {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {error && (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+              {fieldErrors.email?.includes("already exists") && (
+                <span className="mt-1 block text-xs text-red-600">
+                  If they&rsquo;re already on your team, close this and use <strong>Resend invite</strong> next to their name instead.
+                </span>
+              )}
+            </p>
+          )}
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : emailConnected ? "Send Invite" : "Create Account"}
           </Button>
