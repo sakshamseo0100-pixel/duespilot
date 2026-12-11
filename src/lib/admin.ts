@@ -5,7 +5,7 @@
 // or billing_invoices, and never fabricates a payment.
 import { randomBytes, createHmac, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt } from "drizzle-orm";
 import { db } from "@/db";
 import {
   organizations,
@@ -365,7 +365,7 @@ export async function sweepExpiredAdminGrants(): Promise<{ entitlements: number;
   const expiredEntitlements = await db
     .select()
     .from(organisationEntitlements)
-    .where(and(isNull(organisationEntitlements.revokedAt), sql`${organisationEntitlements.expiresAt} < ${now}`));
+    .where(and(isNull(organisationEntitlements.revokedAt), lt(organisationEntitlements.expiresAt, now)));
 
   for (const row of expiredEntitlements) {
     await db
@@ -384,7 +384,7 @@ export async function sweepExpiredAdminGrants(): Promise<{ entitlements: number;
   const expiredSessions = await db
     .select()
     .from(supportAccessSessions)
-    .where(and(isNull(supportAccessSessions.endedAt), sql`${supportAccessSessions.expiresAt} < ${now}`));
+    .where(and(isNull(supportAccessSessions.endedAt), lt(supportAccessSessions.expiresAt, now)));
 
   for (const row of expiredSessions) {
     await db
