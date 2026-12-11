@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { emailConfigured, sendTeamInviteEmail } from "@/lib/email";
+import { SITE_URL } from "@/lib/site";
 import { db } from "@/db";
 import { users, auditLogs } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
@@ -7,6 +9,13 @@ import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { randomBytes } from "crypto";
 
 const ROLES = ["OWNER", "ADMIN", "FINANCE_MANAGER", "ACCOUNTS_EXECUTIVE", "READ_ONLY"] as const;
+const ROLE_LABELS: Record<(typeof ROLES)[number], string> = {
+  OWNER: "Organisation Owner",
+  ADMIN: "Admin",
+  FINANCE_MANAGER: "Finance Manager",
+  ACCOUNTS_EXECUTIVE: "Accounts Executive",
+  READ_ONLY: "Read-only User",
+};
 
 export async function GET() {
   try {
@@ -46,10 +55,11 @@ export async function GET() {
   }
 }
 
-// Invites a teammate. Since no email-sending provider is configured yet
-// (see docs/DEPLOYMENT.md), this creates the account directly with a
-// generated temporary password that the Owner/Admin must relay to the
-// teammate out-of-band, rather than pretending an invite email was sent.
+// Invites a teammate: creates the account with a generated temporary
+// password, then emails it to them when an email provider is configured.
+// The response always carries the temporary password too, so the
+// Owner/Admin can relay it out-of-band when no provider is set up or the
+// send fails — the UI says plainly which of those happened.
 export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
@@ -97,6 +107,24 @@ export async function POST(req: NextRequest) {
       detail: `Invited ${email} as ${role}`,
     });
 
+    let emailSent = false;
+    let emailError: string | null = null;
+    if (emailConfigured()) {
+      const sent = await sendTeamInviteEmail({
+        to: created.email,
+        inviteeName: created.name,
+        inviterName: user.name,
+        orgName: user.organizationName,
+        roleLabel: ROLE_LABELS[created.role],
+        temporaryPassword: tempPassword,
+        loginUrl: `${SITE_URL}/login`,
+      });
+      emailSent = sent.ok;
+      emailError = sent.ok ? null : sent.error ?? "Unknown error";
+    } else {
+      emailError = "No email provider is configured.";
+    }
+
     return NextResponse.json(
       {
         id: created.id,
@@ -104,6 +132,8 @@ export async function POST(req: NextRequest) {
         email: created.email,
         role: created.role,
         temporaryPassword: tempPassword,
+        emailSent,
+        emailError,
       },
       { status: 201 }
     );

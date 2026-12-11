@@ -112,6 +112,38 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+// Team invite: the account already exists with a temporary password by the
+// time this runs (see /api/team POST). This just tells the person how to
+// get in. Returns the send result so the route can fall back to showing the
+// temporary password to the inviter when delivery fails (e.g. Resend free
+// tier can only deliver to the account's own verified address).
+export async function sendTeamInviteEmail(info: {
+  to: string;
+  inviteeName: string;
+  inviterName: string;
+  orgName: string;
+  roleLabel: string;
+  temporaryPassword: string;
+  loginUrl: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  return sendEmail({
+    to: info.to,
+    subject: `${info.inviterName} invited you to ${info.orgName} on DuesPilot`,
+    html: `
+      <div style="font-family: sans-serif; font-size: 14px; color: #10243a; max-width: 480px;">
+        <p>Hi ${escapeHtml(info.inviteeName)},</p>
+        <p>${escapeHtml(info.inviterName)} has added you to <strong>${escapeHtml(info.orgName)}</strong> on DuesPilot as <strong>${escapeHtml(info.roleLabel)}</strong>.</p>
+        <table style="border-collapse: collapse; margin: 12px 0;">
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Login email</td><td><strong>${escapeHtml(info.to)}</strong></td></tr>
+          <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Temporary password</td><td><code style="background: #f1f4f8; padding: 2px 6px; border-radius: 4px;">${escapeHtml(info.temporaryPassword)}</code></td></tr>
+        </table>
+        <p><a href="${info.loginUrl}" style="display: inline-block; background: #1d4ed8; color: #fff; text-decoration: none; padding: 9px 14px; border-radius: 8px; font-weight: 600;">Sign in to DuesPilot</a></p>
+        <p style="color: #52627a; font-size: 13px;">Please change this password from My Profile after your first login. If you weren't expecting this, you can ignore this email.</p>
+      </div>
+    `,
+  });
+}
+
 export async function sendEmail(params: {
   to: string;
   subject: string;

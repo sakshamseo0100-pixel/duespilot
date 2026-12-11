@@ -19,6 +19,7 @@ import { db } from "@/db";
 import { organizations, users } from "@/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { sendEmail, emailConfigured } from "@/lib/email";
+import { SITE_URL } from "@/lib/site";
 
 export type DigestKind = "DAILY" | "WEEKLY";
 
@@ -207,7 +208,7 @@ export function buildDigestEmail(p: { kind: DigestKind; orgName: string; data: D
 export async function runOwnerDigests(now = new Date()): Promise<DigestRunResult[]> {
   const isMonday = now.getDay() === 1;
   const kinds: DigestKind[] = isMonday ? ["DAILY", "WEEKLY"] : ["DAILY"];
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://duespilot-nine.vercel.app";
+  const appUrl = SITE_URL;
   const results: DigestRunResult[] = [];
 
   for (const kind of kinds) {

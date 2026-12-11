@@ -17,6 +17,8 @@ const ROLE_DESCRIPTIONS: Record<string, string> = {
   READ_ONLY: "View-only access to all data. Cannot create, edit or record anything.",
 };
 
+type InviteResult = { email: string; temporaryPassword: string; emailSent: boolean; emailError: string | null };
+
 const CAN_MANAGE = ["OWNER", "ADMIN"];
 
 export default function TeamPage() {
@@ -29,8 +31,10 @@ export default function TeamPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("ACCOUNTS_EXECUTIVE");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [lastInvite, setLastInvite] = useState<{ email: string; temporaryPassword: string } | null>(null);
+  const [emailConnected, setEmailConnected] = useState<boolean | null>(null);
+  const [lastInvite, setLastInvite] = useState<InviteResult | null>(null);
 
   function load() {
     setLoading(true);
@@ -38,6 +42,7 @@ export default function TeamPage() {
   }
   useEffect(() => {
     api.get<{ users: TeamUserRow[] }>("/api/team").then((d) => { setTeam(d.users); setLoading(false); });
+    api.get<{ email: boolean }>("/api/org/integrations").then((i) => setEmailConnected(i.email)).catch(() => setEmailConnected(false));
   }, []);
 
   async function toggleActive(user: TeamUserRow) {
@@ -53,15 +58,24 @@ export default function TeamPage() {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
+    setFieldErrors({});
     try {
-      const result = await api.post<{ email: string; temporaryPassword: string }>("/api/team", { name, email, role });
+      const result = await api.post<InviteResult>("/api/team", { name, email, role });
       setLastInvite(result);
       setOpen(false);
       setName("");
       setEmail("");
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not invite user.");
+      if (err instanceof ApiError) {
+        setFieldErrors(err.fields ?? {});
+        // Surface the specific reason in the banner too — "Please fix the
+        // highlighted fields" alone was leaving people guessing.
+        const detail = err.fields ? Object.values(err.fields)[0] : undefined;
+        setError(detail ?? err.message);
+      } else {
+        setError("Could not invite user.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -71,10 +85,14 @@ export default function TeamPage() {
     <div className="space-y-6">
       {lastInvite && (
         <Card className="border-blue-light bg-blue-light/40 p-4 text-sm">
-          <p className="font-semibold text-ink">Account created for {lastInvite.email}</p>
+          <p className="font-semibold text-ink">
+            {lastInvite.emailSent ? `Invite email sent to ${lastInvite.email}` : `Account created for ${lastInvite.email}`}
+          </p>
           <p className="mt-1 text-ink-soft">
-            No email provider is configured yet (see Settings), so share this temporary password with them
-            directly: <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs">{lastInvite.temporaryPassword}</code>
+            {lastInvite.emailSent
+              ? "They've been emailed a sign-in link and a temporary password. In case it lands in spam, the same password is: "
+              : `The invite email could not be sent (${lastInvite.emailError ?? "unknown reason"}), so share this temporary password with them directly: `}
+            <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs">{lastInvite.temporaryPassword}</code>
           </p>
         </Card>
       )}
@@ -131,12 +149,14 @@ export default function TeamPage() {
           <label className="block text-sm">
             <span className="font-medium text-ink">Full name</span>
             <input required value={name} onChange={(e) => setName(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className={`mt-1.5 w-full rounded-lg border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue/20 ${fieldErrors.name ? "border-red-400 focus:border-red-400" : "border-border focus:border-blue"}`} />
+            {fieldErrors.name && <span className="mt-1 block text-xs text-red-600">{fieldErrors.name}</span>}
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Email</span>
             <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
+              className={`mt-1.5 w-full rounded-lg border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue/20 ${fieldErrors.email ? "border-red-400 focus:border-red-400" : "border-border focus:border-blue"}`} />
+            {fieldErrors.email && <span className="mt-1 block text-xs text-red-600">{fieldErrors.email}</span>}
           </label>
           <label className="block text-sm">
             <span className="font-medium text-ink">Role</span>
@@ -149,11 +169,12 @@ export default function TeamPage() {
           </label>
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Account"}
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : emailConnected ? "Send Invite" : "Create Account"}
           </Button>
           <p className="text-xs text-ink-soft">
-            No email provider is configured, so this creates the account immediately with a temporary
-            password shown to you once — it does not send a real invite email yet.
+            {emailConnected
+              ? "Creates their account and emails them a sign-in link with a temporary password. You'll also see the password once, in case the email doesn't arrive."
+              : "No email provider is configured, so this creates the account immediately with a temporary password shown to you once — it does not send an invite email."}
           </p>
         </form>
       </Modal>
