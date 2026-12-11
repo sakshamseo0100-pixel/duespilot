@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Shield, Mail, Loader2, Send } from "lucide-react";
+import { Plus, Shield, Mail, Loader2, Send, Trash2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -37,6 +37,9 @@ export default function TeamPage() {
   const [lastInvite, setLastInvite] = useState<InviteResult | null>(null);
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [resendError, setResendError] = useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [removedNotice, setRemovedNotice] = useState<string | null>(null);
 
   function load() {
     setLoading(true);
@@ -67,6 +70,21 @@ export default function TeamPage() {
       setResendError(err instanceof ApiError ? err.message : "Could not resend invite.");
     } finally {
       setResendingId(null);
+    }
+  }
+
+  async function removeUser(user: TeamUserRow) {
+    setRemovingId(user.id);
+    setResendError(null);
+    try {
+      const res = await api.delete<{ ok: boolean; releasedEmail: string }>(`/api/team/${user.id}`);
+      setRemovedNotice(`${user.name} removed. ${res.releasedEmail} can be invited again.`);
+      setConfirmRemoveId(null);
+      load();
+    } catch (err) {
+      setResendError(err instanceof ApiError ? err.message : "Could not remove user.");
+    } finally {
+      setRemovingId(null);
     }
   }
 
@@ -122,6 +140,7 @@ export default function TeamPage() {
         </CardHeader>
         <CardBody className="space-y-3">
           {resendError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{resendError}</p>}
+          {removedNotice && <p className="rounded-lg bg-blue-light/40 px-3 py-2 text-sm text-ink">{removedNotice}</p>}
           {loading && <Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" />}
           {!loading && team.map((m) => (
             <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3 last:border-0 last:pb-0">
@@ -153,6 +172,33 @@ export default function TeamPage() {
                   </button>
                 ) : (
                   <Badge tone={m.active ? "success" : "neutral"}>{m.active ? "Active" : "Deactivated"}</Badge>
+                )}
+                {canManage && m.id !== session.id && (
+                  confirmRemoveId === m.id ? (
+                    <span className="inline-flex items-center gap-1 text-xs">
+                      <span className="text-ink-soft">Remove {m.name}?</span>
+                      <button
+                        type="button"
+                        onClick={() => removeUser(m)}
+                        disabled={removingId === m.id}
+                        className="rounded-md bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-60"
+                      >
+                        {removingId === m.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Yes, remove"}
+                      </button>
+                      <button type="button" onClick={() => setConfirmRemoveId(null)} className="rounded-md border border-border px-2 py-1 text-ink hover:bg-bg">
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemoveId(m.id)}
+                      title="Remove from this organisation (frees their email to be invited again)"
+                      className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-3 w-3" /> Remove
+                    </button>
+                  )
                 )}
               </div>
             </div>

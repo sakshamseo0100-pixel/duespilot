@@ -3,7 +3,7 @@ import { emailConfigured, sendTeamInviteEmail } from "@/lib/email";
 import { SITE_URL } from "@/lib/site";
 import { db } from "@/db";
 import { users, auditLogs } from "@/db/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, notLike } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_MANAGE_TEAM, hashPassword } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { randomBytes } from "crypto";
@@ -32,7 +32,9 @@ export async function GET() {
         createdAt: users.createdAt,
       })
       .from(users)
-      .where(eq(users.organizationId, user.organizationId))
+      // Removed users keep their row (history, audit trail) but are hidden —
+      // see DELETE in ./[id]/route.ts for how the email gets tombstoned.
+      .where(and(eq(users.organizationId, user.organizationId), notLike(users.email, "removed-%@removed.invalid")))
       .orderBy(users.name);
 
     const recentActivity = await db

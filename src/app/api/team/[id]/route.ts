@@ -66,3 +66,66 @@ export async function PATCH(
     return errorResponse(err);
   }
 }
+
+// Removes a teammate from the organization. This is a soft delete on
+// purpose: the user row is referenced from follow-ups, disputes, audit
+// logs, uploads and more, so hard-deleting would either fail or erase
+// history. Instead we deactivate the account, drop its credentials, and
+// move the email to a tombstone so the real address is free to be invited
+// again. The original email is kept in the audit record.
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    requireRole(user, CAN_MANAGE_TEAM);
+    const { id } = await params;
+
+    if (id === user.id) {
+      throw new ValidationError("You cannot remove your own account.");
+    }
+
+    const [target] = await db
+      .select({ id: users.id, email: users.email, role: users.role, active: users.active })
+      .from(users)
+      .where(and(eq(users.id, id), eq(users.organizationId, user.organizationId)))
+      .limit(1);
+    if (!target) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (target.email.startsWith("removed-") && target.email.endsWith("@removed.invalid")) {
+      throw new ValidationError("This user has already been removed.");
+    }
+
+    if (target.role === "OWNER") {
+      const owners = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.organizationId, user.organizationId), eq(users.role, "OWNER"), eq(users.active, true)));
+      if (owners.length <= 1) {
+        throw new ValidationError("An organisation needs at least one active Owner. Make someone else an Owner first.");
+      }
+    }
+
+    await db
+      .update(users)
+      .set({
+        active: false,
+        email: `removed-${target.id}@removed.invalid`,
+        passwordHash: null,
+        googleId: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, id));
+
+    await audit({
+      organizationId: user.organizationId,
+      userId: user.id,
+      action: "team.remove",
+      entityType: "User",
+      entityId: id,
+      detail: `Removed ${target.email} (${target.role}) from the organisation`,
+    });
+
+    return NextResponse.json({ ok: true, releasedEmail: target.email });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
