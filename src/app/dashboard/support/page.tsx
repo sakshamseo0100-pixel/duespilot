@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2, LifeBuoy, Plus, Paperclip, ChevronRight, HelpCircle } from "lucide-react";
+import { Loader2, LifeBuoy, Plus, Paperclip, ChevronRight, HelpCircle, Compass } from "lucide-react";
 import { Card, CardHeader, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -13,6 +13,7 @@ import {
   TICKET_PRIORITY_LABELS,
   TICKET_STATUS_LABELS,
 } from "@/lib/tickets";
+import { useOnboarding } from "@/components/dashboard/onboarding/OnboardingContext";
 
 type TicketListItem = {
   id: string;
@@ -55,6 +56,7 @@ const FAQS = [
 export default function SupportCentrePage() {
   const [tickets, setTickets] = useState<TicketListItem[] | null>(null);
   const [raiseOpen, setRaiseOpen] = useState(false);
+  const { status: tourStatus, timesCompleted, restartTour, disabled: tourDisabled } = useOnboarding();
 
   function load() {
     api.get<TicketListItem[]>("/api/support/tickets").then(setTickets).catch(() => setTickets([]));
@@ -74,6 +76,29 @@ export default function SupportCentrePage() {
           <Plus className="h-4 w-4" /> Raise a Support Ticket
         </Button>
       </div>
+
+      {!tourDisabled && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-blue/20 bg-blue-light/40 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue text-white">
+              <Compass className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-ink">Take a Product Tour</p>
+              <p className="text-xs text-ink-soft">
+                {tourStatus === "COMPLETED"
+                  ? `A guided walkthrough of DuesPilot — you've completed it ${timesCompleted} time${timesCompleted === 1 ? "" : "s"}.`
+                  : tourStatus === "SKIPPED"
+                    ? "You skipped this earlier — replay it any time."
+                    : "A quick, guided walkthrough of the dashboard and what each feature does."}
+              </p>
+            </div>
+          </div>
+          <Button size="sm" variant="outline" onClick={restartTour}>
+            {tourStatus === "NOT_STARTED" ? "Start Tour" : "Restart Tour"}
+          </Button>
+        </Card>
+      )}
 
       <Card>
         <CardHeader className="flex items-center gap-2">

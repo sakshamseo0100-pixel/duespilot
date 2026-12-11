@@ -84,7 +84,7 @@ export default function OverviewPage() {
     <div className="space-y-6">
       <OnboardingChecklist />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-tour="dashboard-stats" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={Wallet} label="Total Receivables" value={formatINR(t.totalOutstanding)} tone="navy" />
         <StatCard icon={AlertTriangle} label="Total Overdue" value={formatINR(t.overdueAmount)} tone="error" />
         <StatCard icon={CalendarClock} label="Due This Week" value={formatINR(t.dueThisWeek)} tone="warning" />

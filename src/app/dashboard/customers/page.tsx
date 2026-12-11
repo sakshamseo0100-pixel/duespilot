@@ -11,6 +11,7 @@ import { formatINR } from "@/lib/utils";
 import { api, ApiError, type CustomerRow, type RiskTier } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { LimitReachedModal, isLimitOrAiError } from "@/components/dashboard/LimitReachedModal";
+import { FeatureTip } from "@/components/dashboard/onboarding/FeatureTip";
 
 const RISK_TONE: Record<RiskTier, "success" | "warning" | "error"> = {
   LOW: "success",
@@ -57,9 +58,11 @@ export default function CustomersPage() {
           />
         </div>
         {canWrite && (
-          <Button size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4" /> Add Customer
-          </Button>
+          <FeatureTip tip="add_customer" message="Create a customer profile to organise their invoices and payment history.">
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <Plus className="h-4 w-4" /> Add Customer
+            </Button>
+          </FeatureTip>
         )}
       </Card>
 

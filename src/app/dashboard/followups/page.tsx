@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/Modal";
 import { formatDate } from "@/lib/utils";
 import { api, ApiError, type FollowUpRow, type CustomerRow, type InvoiceRow } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
+import { FeatureTip } from "@/components/dashboard/onboarding/FeatureTip";
 
 const PRIORITIES = ["All", "High", "Medium", "Low"] as const;
 const STATUS_OPTIONS = [
@@ -68,9 +69,11 @@ export default function FollowUpsPage() {
           ))}
         </div>
         {canWrite && (
-          <Button size="sm" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4" /> New Follow-up
-          </Button>
+          <FeatureTip tip="set_followup" message="Schedule the next action for an outstanding customer.">
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <Plus className="h-4 w-4" /> New Follow-up
+            </Button>
+          </FeatureTip>
         )}
       </Card>
 

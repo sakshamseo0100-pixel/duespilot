@@ -103,7 +103,7 @@ export default function ReconciliationPage() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-5">
-      <Card className="lg:col-span-2">
+      <Card data-tour="reconciliation-record-payment" className="lg:col-span-2">
         <CardHeader>
           <h2 className="font-semibold text-ink">Record a Payment</h2>
         </CardHeader>
@@ -226,7 +226,7 @@ export default function ReconciliationPage() {
         </CardBody>
       </Card>
 
-      <Card className="lg:col-span-3">
+      <Card data-tour="reconciliation-payment-history" className="lg:col-span-3">
         <CardHeader className="flex items-center justify-between">
           <h2 className="font-semibold text-ink">Payment History</h2>
           <div className="flex gap-1 rounded-lg bg-bg p-1 text-xs font-medium">

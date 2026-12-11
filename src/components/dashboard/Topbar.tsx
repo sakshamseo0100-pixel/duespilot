@@ -397,7 +397,7 @@ export function Topbar() {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <h1 className="text-lg font-bold text-ink">{title}</h1>
+          <h1 data-tour="page-title" className="text-lg font-bold text-ink">{title}</h1>
         </div>
         <div className="flex items-center gap-3">
           <GlobalSearch />

@@ -144,6 +144,16 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "SYSTEM",
 ]);
 
+// Lifecycle of the first-time interactive product tour (see
+// src/components/dashboard/onboarding/* and user_onboarding below).
+export const onboardingStatusEnum = pgEnum("onboarding_status", [
+  "NOT_STARTED",
+  "IN_PROGRESS",
+  "COMPLETED",
+  "SKIPPED",
+]);
+export type OnboardingStatus = (typeof onboardingStatusEnum.enumValues)[number];
+
 // ---------------------------------------------------------------------------
 // Organizations & users
 // ---------------------------------------------------------------------------
@@ -935,6 +945,52 @@ export const notifications = pgTable(
     index("notifications_user_idx").on(t.userId),
     index("notifications_user_unread_idx").on(t.userId, t.readAt),
   ]
+);
+
+// ---------------------------------------------------------------------------
+// Onboarding — the interactive first-time product tour. One row per user
+// (not per organization), so every individual login — the org's original
+// owner, or a teammate invited later — gets their own first-time tour the
+// first time *they* reach the dashboard, independent of what the rest of
+// their organization has already done. Tracked server-side (not
+// localStorage) so status is correct the moment someone logs in from a
+// different device or browser.
+// ---------------------------------------------------------------------------
+
+export const userOnboarding = pgTable(
+  "user_onboarding",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // Denormalized for cheap org-wide onboarding analytics later, without a
+    // join — never used for access control.
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    status: onboardingStatusEnum("status").notNull().default("NOT_STARTED"),
+    // 0-based index into the tour's step list. Updated as the user clicks
+    // Next/Previous so a tour interrupted by a page refresh or a different
+    // device resumes roughly where it left off, instead of always
+    // restarting from step 1.
+    currentStep: integer("current_step").notNull().default(0),
+    startedAt: timestamp("started_at"),
+    completedAt: timestamp("completed_at"),
+    skippedAt: timestamp("skipped_at"),
+    // How many times the full tour has been completed — the welcome popup
+    // and the automatic first-login trigger only ever fire once per user
+    // regardless, but "Take a Product Tour" in Help & Support can restart it
+    // any number of times; this just counts those restarts out of interest.
+    timesCompleted: integer("times_completed").notNull().default(0),
+    // One-time contextual feature tips (see TourTips component) the user has
+    // dismissed, e.g. ["upload_invoice", "add_customer"]. A plain string
+    // array so new tip keys can be introduced later without a migration.
+    dismissedTips: text("dismissed_tips").array().notNull().default([]),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("user_onboarding_org_idx").on(t.organizationId)]
 );
 
 // ---------------------------------------------------------------------------

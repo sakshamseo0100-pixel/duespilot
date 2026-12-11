@@ -25,27 +25,30 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { useTheme } from "@/components/dashboard/ThemeProvider";
 
+// data-tour values below are stable targets for the onboarding tour (see
+// src/components/dashboard/onboarding/steps.ts) — never remove one without
+// updating the matching step there.
 const nav = [
-  { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Invoices", href: "/dashboard/invoices", icon: FileText },
-  { label: "Customers", href: "/dashboard/customers", icon: Users },
-  { label: "Collections Worklist", href: "/dashboard/collections", icon: ListOrdered },
-  { label: "Payment Follow-ups", href: "/dashboard/followups", icon: BellRing },
-  { label: "Reminders", href: "/dashboard/reminders", icon: Mail },
-  { label: "Reconciliation", href: "/dashboard/reconciliation", icon: RefreshCcw },
-  { label: "Disputes", href: "/dashboard/disputes", icon: ShieldAlert },
-  { label: "Reports", href: "/dashboard/reports", icon: FileBarChart },
-  { label: "Team & Users", href: "/dashboard/team", icon: UsersRound },
+  { label: "Overview", href: "/dashboard", icon: LayoutDashboard, tour: "nav-overview" },
+  { label: "Invoices", href: "/dashboard/invoices", icon: FileText, tour: "nav-invoices" },
+  { label: "Customers", href: "/dashboard/customers", icon: Users, tour: "nav-customers" },
+  { label: "Collections Worklist", href: "/dashboard/collections", icon: ListOrdered, tour: "nav-collections" },
+  { label: "Payment Follow-ups", href: "/dashboard/followups", icon: BellRing, tour: "nav-followups" },
+  { label: "Reminders", href: "/dashboard/reminders", icon: Mail, tour: "nav-reminders" },
+  { label: "Reconciliation", href: "/dashboard/reconciliation", icon: RefreshCcw, tour: "nav-reconciliation" },
+  { label: "Disputes", href: "/dashboard/disputes", icon: ShieldAlert, tour: "nav-disputes" },
+  { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, tour: "nav-reports" },
+  { label: "Team & Users", href: "/dashboard/team", icon: UsersRound, tour: "nav-team" },
 ];
 
 // The fixed account-management section at the very bottom of the sidebar,
 // in the exact order requested: Appearance, Settings, My Profile, Upgrade
 // Plan, Help & Support.
 const accountNav = [
-  { label: "Settings", href: "/dashboard/settings", icon: Settings },
-  { label: "My Profile", href: "/dashboard/profile", icon: UserCircle2 },
-  { label: "Upgrade Plan", href: "/dashboard/billing", icon: Sparkles },
-  { label: "Help & Support", href: "/dashboard/support", icon: LifeBuoy },
+  { label: "Settings", href: "/dashboard/settings", icon: Settings, tour: "nav-settings" },
+  { label: "My Profile", href: "/dashboard/profile", icon: UserCircle2, tour: "nav-profile" },
+  { label: "Upgrade Plan", href: "/dashboard/billing", icon: Sparkles, tour: "nav-billing" },
+  { label: "Help & Support", href: "/dashboard/support", icon: LifeBuoy, tour: "nav-support" },
 ];
 
 function AppearanceRow() {
@@ -109,6 +112,7 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
               key={item.href}
               href={item.href}
               onClick={onNavigate}
+              data-tour={item.tour}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 active ? "bg-white/10 text-white" : "text-white/60 hover:bg-white/5 hover:text-white"
@@ -133,6 +137,7 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
               key={item.href}
               href={item.href}
               onClick={onNavigate}
+              data-tour={item.tour}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 active ? "bg-white/10 text-white" : "text-white/60 hover:bg-white/5 hover:text-white"

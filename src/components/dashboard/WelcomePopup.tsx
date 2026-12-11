@@ -6,6 +6,7 @@ import { Sparkles } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { useSession } from "@/components/dashboard/SessionContext";
+import { useOnboarding } from "@/components/dashboard/onboarding/OnboardingContext";
 
 // Two party-popper bursts aimed inward from the bottom corners, like
 // crackers going off on either side of the screen.
@@ -67,10 +68,17 @@ function thoughtOfTheDay(): string {
 // again until the next fresh login) — a warm greeting, not a nag.
 export function WelcomePopup() {
   const session = useSession();
+  const { loading: onboardingLoading, welcomeOpen, tourOpen } = useOnboarding();
   const [open, setOpen] = useState(false);
   const [thought, setThought] = useState("");
 
   useEffect(() => {
+    // Wait for the onboarding state to resolve first, and don't double-
+    // prompt a first-time user with this daily greeting on top of their
+    // onboarding welcome/tour — it'll fire later in the same session once
+    // that finishes (sessionStorage key below is only set once it actually
+    // shows).
+    if (onboardingLoading || welcomeOpen || tourOpen) return;
     const key = `duespilot_welcome_shown_v${POPUP_VERSION}_${session.id}`;
     if (sessionStorage.getItem(key)) return;
     sessionStorage.setItem(key, "1");
@@ -78,7 +86,7 @@ export function WelcomePopup() {
     setOpen(true);
     fireWelcomeConfetti();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [onboardingLoading, welcomeOpen, tourOpen]);
 
   const firstName = session.name.split(" ")[0];
 

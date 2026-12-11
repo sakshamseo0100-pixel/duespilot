@@ -15,6 +15,7 @@ import { ActivityTimeline } from "@/components/dashboard/customer/ActivityTimeli
 import { NoteModal } from "@/components/dashboard/customer/NoteModal";
 import { RecordPaymentModal } from "@/components/dashboard/customer/RecordPaymentModal";
 import { EditCustomerModal } from "@/components/dashboard/customer/EditCustomerModal";
+import { FeatureTip } from "@/components/dashboard/onboarding/FeatureTip";
 import { formatINR, formatDate } from "@/lib/utils";
 import { api, ApiError, type RiskTier, type RiskBreakdown, type ReminderSettings, type CustomerNoteRow } from "@/lib/api-client";
 import { buildCustomerTimeline } from "@/lib/customer-timeline";
@@ -183,9 +184,11 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
                 <Button variant="outline" size="sm" onClick={() => setNoteModal("CALL")}>
                   <PhoneCall className="h-3.5 w-3.5" /> Log Call
                 </Button>
-                <Button size="sm" onClick={() => setPaymentOpen(true)}>
-                  <Wallet className="h-3.5 w-3.5" /> Record Payment
-                </Button>
+                <FeatureTip tip="record_payment" message="Record full or partial customer payments.">
+                  <Button size="sm" onClick={() => setPaymentOpen(true)}>
+                    <Wallet className="h-3.5 w-3.5" /> Record Payment
+                  </Button>
+                </FeatureTip>
               </>
             )}
           </div>

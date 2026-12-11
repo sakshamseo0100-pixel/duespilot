@@ -13,6 +13,7 @@ import { downloadCsv } from "@/lib/csv";
 import { api, ApiError, type InvoiceRow, type CustomerRow, type InvoiceAttachment } from "@/lib/api-client";
 import { LimitReachedModal, isLimitOrAiError } from "@/components/dashboard/LimitReachedModal";
 import { useSession } from "@/components/dashboard/SessionContext";
+import { FeatureTip } from "@/components/dashboard/onboarding/FeatureTip";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = "image/jpeg,image/png,image/webp,image/heic,image/heif";
@@ -139,9 +140,11 @@ export default function InvoicesPage() {
               <Button variant="outline" size="sm" href="/dashboard/invoices/import">
                 <Upload className="h-4 w-4" /> Import
               </Button>
-              <Button size="sm" onClick={() => setAddOpen(true)}>
-                <Plus className="h-4 w-4" /> Add Invoice
-              </Button>
+              <FeatureTip tip="upload_invoice" message="Add your invoices to start tracking receivables.">
+                <Button size="sm" onClick={() => setAddOpen(true)}>
+                  <Plus className="h-4 w-4" /> Add Invoice
+                </Button>
+              </FeatureTip>
             </>
           )}
         </div>
