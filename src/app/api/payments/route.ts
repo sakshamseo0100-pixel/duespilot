@@ -5,6 +5,7 @@ import { and, eq, sql, desc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { applyAllocations } from "@/lib/payments";
+import { emitEvent } from "@/lib/webhooks";
 import { notifyOrgManagers } from "@/lib/notifications";
 
 const METHODS = ["NEFT", "RTGS", "IMPS", "UPI", "CHEQUE", "OTHER"] as const;
@@ -159,6 +160,17 @@ export async function POST(req: NextRequest) {
       payment.id,
       allocations.map((a) => ({ invoiceId: a.invoiceId, amount: Number(a.amount) }))
     );
+
+    // Fired here as well as from the public API: a webhook that only saw
+    // API-created records would be a trap for anyone relying on it.
+    await emitEvent(user.organizationId, "payment.recorded", {
+      id: payment.id,
+      customerId: payment.customerId,
+      amount: payment.amount,
+      paymentDate: payment.paymentDate.toISOString().slice(0, 10),
+      method: payment.method,
+      referenceNumber: payment.referenceNumber,
+    });
 
     await audit({
       organizationId: user.organizationId,

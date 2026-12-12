@@ -1194,3 +1194,104 @@ export const customFieldValuesRelations = relations(customFieldValues, ({ one })
     references: [customFieldDefinitions.id],
   }),
 }));
+
+// ---------------------------------------------------------------------------
+// Public API and outbound webhooks
+// ---------------------------------------------------------------------------
+
+export const apiKeyScopeEnum = pgEnum("api_key_scope", ["READ", "READ_WRITE"]);
+
+// Per-organization keys for the public API.
+//
+// Only a hash of the key is stored, the same way passwords are: a database
+// dump, a log line or a support screenshot must not be enough to act as the
+// customer. The plaintext is shown exactly once, at creation.
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    name: text("name").notNull(),
+    // SHA-256 of the full key. Looked up directly, so it is the index.
+    keyHash: text("key_hash").notNull(),
+    // First few characters, kept in clear so a key can be recognised in a
+    // list without revealing anything usable.
+    keyPrefix: text("key_prefix").notNull(),
+    scope: apiKeyScopeEnum("scope").notNull().default("READ"),
+    createdByUserId: text("created_by_user_id").references(() => users.id),
+    lastUsedAt: timestamp("last_used_at"),
+    // Revoked rather than deleted, so an audit trail of what a key did
+    // survives the key itself.
+    revokedAt: timestamp("revoked_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("api_keys_hash_idx").on(t.keyHash),
+    index("api_keys_org_idx").on(t.organizationId),
+  ]
+);
+
+// Where to send events. One organization can have several endpoints, each
+// listening for a different set of events.
+export const webhookEndpoints = pgTable(
+  "webhook_endpoints",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    url: text("url").notNull(),
+    description: text("description"),
+    // Shared secret used to sign each delivery, so the receiver can tell a
+    // real call from anyone who guessed the URL.
+    signingSecret: text("signing_secret").notNull(),
+    // JSON array of event names this endpoint wants.
+    events: text("events").notNull(),
+    active: boolean("active").notNull().default(true),
+    // Consecutive failures. An endpoint that keeps failing is paused rather
+    // than retried forever against a server that has gone away.
+    failureCount: integer("failure_count").notNull().default(0),
+    lastStatus: integer("last_status"),
+    lastAttemptAt: timestamp("last_attempt_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("webhook_endpoints_org_idx").on(t.organizationId)]
+);
+
+export const webhookDeliveryStatusEnum = pgEnum("webhook_delivery_status", [
+  "PENDING",
+  "DELIVERED",
+  "FAILED",
+]);
+
+// Every attempt, kept so an owner can see what was sent and why it failed
+// rather than guessing at the other end's silence.
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    endpointId: text("endpoint_id")
+      .notNull()
+      .references(() => webhookEndpoints.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    payload: text("payload").notNull(),
+    status: webhookDeliveryStatusEnum("status").notNull().default("PENDING"),
+    attempts: integer("attempts").notNull().default(0),
+    responseCode: integer("response_code"),
+    error: text("error"),
+    // When the next retry becomes due. Null once delivered or given up on.
+    nextAttemptAt: timestamp("next_attempt_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("webhook_deliveries_org_idx").on(t.organizationId, t.createdAt),
+    index("webhook_deliveries_pending_idx").on(t.status, t.nextAttemptAt),
+  ]
+);

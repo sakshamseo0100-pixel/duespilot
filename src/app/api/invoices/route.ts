@@ -5,6 +5,7 @@ import { and, eq, sql, desc, asc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { listFieldDefs, saveValues, missingRequired, loadValuesFor } from "@/lib/custom-fields";
+import { emitEvent } from "@/lib/webhooks";
 import { computeEffectiveStatus, outstandingOf, type EffectiveStatus } from "@/lib/invoices";
 import { assertWithinLimit } from "@/lib/subscription";
 
@@ -195,6 +196,8 @@ export async function POST(req: NextRequest) {
         throw new ValidationError("Please fix the highlighted fields.", saved.errors);
       }
     }
+
+    await emitEvent(user.organizationId, "invoice.created", { id: created.id, invoiceNumber: created.invoiceNumber, customerId: created.customerId, amount: created.amount, dueDate: created.dueDate.toISOString().slice(0, 10) });
 
     await audit({
       organizationId: user.organizationId,

@@ -3,6 +3,7 @@ import { runReminderSweep } from "@/lib/reminder-engine";
 import { runOwnerDigests } from "@/lib/digest";
 import { runPromiseToPayAlerts } from "@/lib/promise-alerts";
 import { runLedgerAutoshare } from "@/lib/ledger-share";
+import { retryDueDeliveries } from "@/lib/webhooks";
 import { sweepExpiredAdminGrants } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,10 @@ export async function GET(req: NextRequest) {
     const promiseAlerts = await runPromiseToPayAlerts();
     // Monthly ledger statements to customers (only on each org's chosen day).
     const ledgerShare = await runLedgerAutoshare();
-    return NextResponse.json({ ok: true, ...result, adminSweep, digests, promiseAlerts, ledgerShare });
+    // Webhook deliveries that failed earlier and have come due again. A
+    // receiver that was down for an hour should still get its events.
+    const webhookRetries = await retryDueDeliveries();
+    return NextResponse.json({ ok: true, ...result, adminSweep, digests, promiseAlerts, ledgerShare, webhookRetries });
   } catch (err) {
     console.error("[cron/reminders] sweep failed:", err);
     return NextResponse.json(

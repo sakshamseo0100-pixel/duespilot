@@ -5,6 +5,7 @@ import { and, eq, sql, ilike, or } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { listFieldDefs, saveValues, missingRequired, loadValuesFor } from "@/lib/custom-fields";
+import { emitEvent } from "@/lib/webhooks";
 import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
 import { assertWithinLimit } from "@/lib/subscription";
 
@@ -201,6 +202,8 @@ export async function POST(req: NextRequest) {
         throw new ValidationError("Please fix the highlighted fields.", saved.errors);
       }
     }
+
+    await emitEvent(user.organizationId, "customer.created", { id: created.id, code: created.code, businessName: created.businessName, phone: created.phone, email: created.email });
 
     await audit({
       organizationId: user.organizationId,

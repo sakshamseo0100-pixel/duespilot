@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { emailConfigured } from "@/lib/email";
+import { whatsappConfigured } from "@/lib/whatsapp";
 
 // Reports real connection status for app-wide integrations (these are set
 // via environment variables, not per-organization), so the Settings page
@@ -11,7 +12,9 @@ export async function GET() {
 
   return NextResponse.json({
     email: emailConfigured(),
-    whatsapp: Boolean(process.env.WHATSAPP_BUSINESS_TOKEN && process.env.WHATSAPP_PHONE_ID),
+    // Must match the names src/lib/whatsapp.ts actually reads, or Settings
+    // reports "Not connected" for a WhatsApp setup that works.
+    whatsapp: whatsappConfigured(),
     fileStorage: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
     analytics: Boolean(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID),
   });

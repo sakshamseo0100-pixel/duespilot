@@ -152,6 +152,22 @@ export default function SettingsPage() {
 
       <Card>
         <CardHeader className="flex items-center justify-between">
+          <h2 className="font-semibold text-ink">API &amp; Webhooks</h2>
+          <Link href="/dashboard/settings/developers" className="text-xs font-medium text-blue hover:underline">
+            Manage keys &amp; endpoints &rarr;
+          </Link>
+        </CardHeader>
+        <CardBody>
+          <p className="text-sm text-ink-soft">
+            Connect DuesPilot to anything that speaks HTTP — your own software, middleware that reads Tally, or
+            a no-code tool like Zapier, Make or n8n. Read and write your data with an API key, and get a signed
+            call to your own URL the moment something changes here.
+          </p>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex items-center justify-between">
           <h2 className="font-semibold text-ink">Custom Fields</h2>
           <Link href="/dashboard/settings/custom-fields" className="text-xs font-medium text-blue hover:underline">
             Manage fields &rarr;
