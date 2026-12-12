@@ -225,6 +225,12 @@ export type ReminderSettings = {
   // Monthly ledger statements to customers
   ledgerAutoshareEnabled: boolean;
   ledgerAutoshareDay: number; // 1-28
+  // WhatsApp reminders
+  remindersWhatsappEnabled: boolean;
+  whatsappFallbackToEmail: boolean;
+  /** Server-side: whether this deployment has Cloud API credentials at all. */
+  whatsappConfigured?: boolean;
+  whatsappSetupHint?: string | null;
 };
 
 export type ReminderLogRow = {

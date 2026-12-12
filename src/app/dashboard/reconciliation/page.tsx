@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { formatINR, formatDate } from "@/lib/utils";
 import { api, ApiError, type CustomerRow, type InvoiceRow, type PaymentRow } from "@/lib/api-client";
-import { Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Loader2, UploadCloud } from "lucide-react";
 
 export default function ReconciliationPage() {
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
@@ -104,8 +105,14 @@ export default function ReconciliationPage() {
   return (
     <div className="grid gap-6 lg:grid-cols-5">
       <Card data-tour="reconciliation-record-payment" className="lg:col-span-2">
-        <CardHeader>
+        <CardHeader className="flex items-center justify-between gap-2">
           <h2 className="font-semibold text-ink">Record a Payment</h2>
+          <Link
+            href="/dashboard/reconciliation/bank-import"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue hover:underline"
+          >
+            <UploadCloud className="h-3.5 w-3.5" /> Import a bank statement
+          </Link>
         </CardHeader>
         <CardBody>
           {customers.length === 0 ? (

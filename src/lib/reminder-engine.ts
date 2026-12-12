@@ -22,6 +22,12 @@ import { db } from "@/db";
 import { organizations, invoices, customers, reminderLogs, payments } from "@/db/schema";
 import { and, eq, inArray, gte } from "drizzle-orm";
 import { sendEmail, emailConfigured } from "@/lib/email";
+import {
+  sendWhatsAppTemplate,
+  whatsappConfigured,
+  normalizeIndianMobile,
+  WHATSAPP_TEMPLATES,
+} from "@/lib/whatsapp";
 import { ensurePortalToken, portalUrl } from "@/lib/portal";
 
 type Milestone = { type: "UPCOMING" | "OVERDUE"; daysOffset: number };
@@ -38,12 +44,26 @@ function parseOverdueDays(csv: string): number[] {
     .filter((n) => Number.isFinite(n) && n > 0);
 }
 
+// Shared by the email body and the WhatsApp template variables so the two
+// channels quote the same figure the same way. The WhatsApp template supplies
+// its own currency symbol, so this returns digits only.
+function formatAmount(amount: number): string {
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(amount);
+}
+
+function formatDueDate(d: Date): string {
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+}
+
 export type ReminderRunResult = {
   organizationsProcessed: number;
   invoicesEvaluated: number;
   sent: number;
   failed: number;
   skipped: number;
+  /** Of `sent`, how many went out over each channel. */
+  sentByWhatsapp: number;
+  sentByEmail: number;
 };
 
 export async function runReminderSweep(): Promise<ReminderRunResult> {
@@ -53,12 +73,16 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
     sent: 0,
     failed: 0,
     skipped: 0,
+    sentByWhatsapp: 0,
+    sentByEmail: 0,
   };
 
-  const orgs = await db
-    .select()
-    .from(organizations)
-    .where(eq(organizations.remindersEmailEnabled, true));
+  // An org qualifies if either channel is switched on. Previously this was
+  // email-only, so an org that turns email off and WhatsApp on would have
+  // been skipped entirely.
+  const orgs = (await db.select().from(organizations)).filter(
+    (o) => o.remindersEmailEnabled || o.remindersWhatsappEnabled
+  );
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -90,6 +114,7 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
         customerId: invoices.customerId,
         customerName: customers.businessName,
         customerEmail: customers.email,
+        customerPhone: customers.phone,
       })
       .from(invoices)
       .innerJoin(customers, eq(invoices.customerId, customers.id))
@@ -156,8 +181,23 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
         continue;
       }
 
-      if (!inv.customerEmail) {
+      // Which channels can actually reach this customer right now.
+      const mobile = org.remindersWhatsappEnabled ? normalizeIndianMobile(inv.customerPhone) : null;
+      const canWhatsapp = Boolean(mobile) && whatsappConfigured();
+      const canEmail = Boolean(inv.customerEmail) && org.remindersEmailEnabled;
+
+      if (!canWhatsapp && !canEmail) {
         result.skipped += 1;
+        // Say which door was shut, so the owner can fix the right thing:
+        // a missing number and an unconfigured WhatsApp app need different
+        // actions, and "no email address" would be wrong for both.
+        const why = org.remindersWhatsappEnabled && !whatsappConfigured()
+          ? "WhatsApp is switched on but not connected, and there is no email address on file."
+          : org.remindersWhatsappEnabled && !mobile && !inv.customerEmail
+          ? "No usable mobile number and no email address on file."
+          : org.remindersWhatsappEnabled && !mobile
+          ? "No usable mobile number on file, and email reminders are switched off."
+          : "Customer has no email address on file.";
         await db.insert(reminderLogs).values({
           organizationId: org.id,
           invoiceId: inv.id,
@@ -165,7 +205,7 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
           type: milestone.type,
           daysOffset: milestone.daysOffset,
           status: "SKIPPED",
-          errorMessage: "Customer has no email address on file.",
+          errorMessage: why,
         });
         continue;
       }
@@ -175,23 +215,61 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
           ? `Payment due in ${milestone.daysOffset} day${milestone.daysOffset === 1 ? "" : "s"}: Invoice ${inv.invoiceNumber}`
           : `Overdue ${milestone.daysOffset} day${milestone.daysOffset === 1 ? "" : "s"}: Invoice ${inv.invoiceNumber}`;
 
-      const html = buildReminderEmail({
-        orgName: org.name,
-        customerName: inv.customerName,
-        invoiceNumber: inv.invoiceNumber,
-        amount: inv.amount,
-        dueDate: due,
-        type: milestone.type,
-        daysOffset: milestone.daysOffset,
-        portalUrl: portalUrl(await ensurePortalToken(inv.customerId)),
-      });
+      const statementUrl = portalUrl(await ensurePortalToken(inv.customerId));
 
-      const sendResult = emailConfigured()
-        ? await sendEmail({ to: inv.customerEmail, subject, html })
-        : { ok: false, error: "RESEND_API_KEY is not set." };
+      // WhatsApp first where it is available: it is the channel customers
+      // actually read. Email is the fallback, not the default.
+      let sentVia: "WHATSAPP" | "EMAIL" | null = null;
+      let providerMessageId: string | null = null;
+      let lastError: string | null = null;
 
-      if (sendResult.ok) result.sent += 1;
-      else result.failed += 1;
+      if (canWhatsapp && mobile) {
+        const tpl = milestone.type === "UPCOMING" ? WHATSAPP_TEMPLATES.upcoming : WHATSAPP_TEMPLATES.overdue;
+        const variables =
+          milestone.type === "UPCOMING"
+            ? [inv.customerName, org.name, inv.invoiceNumber, formatAmount(inv.amount), formatDueDate(due), statementUrl]
+            : [inv.customerName, org.name, inv.invoiceNumber, formatAmount(inv.amount), formatDueDate(due), String(milestone.daysOffset), statementUrl];
+
+        const wa = await sendWhatsAppTemplate({ to: mobile, templateName: tpl.name, variables });
+        if (wa.ok) {
+          sentVia = "WHATSAPP";
+          providerMessageId = wa.messageId ?? null;
+        } else {
+          lastError = wa.error ?? "Unknown WhatsApp error";
+        }
+      }
+
+      // Falling back has to be something the owner chose. Silently emailing
+      // a customer who was meant to get WhatsApp is a surprise, and on a
+      // failure that affects every send (an expired token) it would turn one
+      // misconfiguration into a mailshot.
+      const shouldFallback = !sentVia && canEmail && (!canWhatsapp || org.whatsappFallbackToEmail);
+
+      if (shouldFallback && inv.customerEmail) {
+        const html = buildReminderEmail({
+          orgName: org.name,
+          customerName: inv.customerName,
+          invoiceNumber: inv.invoiceNumber,
+          amount: inv.amount,
+          dueDate: due,
+          type: milestone.type,
+          daysOffset: milestone.daysOffset,
+          portalUrl: statementUrl,
+        });
+        const em = emailConfigured()
+          ? await sendEmail({ to: inv.customerEmail, subject, html })
+          : { ok: false, error: "RESEND_API_KEY is not set." };
+        if (em.ok) sentVia = "EMAIL";
+        else lastError = [lastError, em.error].filter(Boolean).join(" | ") || "Unknown error";
+      }
+
+      if (sentVia) {
+        result.sent += 1;
+        if (sentVia === "WHATSAPP") result.sentByWhatsapp += 1;
+        else result.sentByEmail += 1;
+      } else {
+        result.failed += 1;
+      }
 
       await db.insert(reminderLogs).values({
         organizationId: org.id,
@@ -199,9 +277,15 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
         customerId: inv.customerId,
         type: milestone.type,
         daysOffset: milestone.daysOffset,
-        status: sendResult.ok ? "SENT" : "FAILED",
-        recipientEmail: inv.customerEmail,
-        errorMessage: sendResult.ok ? null : sendResult.error ?? "Unknown error",
+        channel: sentVia === "WHATSAPP" ? "WHATSAPP" : "EMAIL",
+        status: sentVia ? "SENT" : "FAILED",
+        recipientEmail: sentVia === "WHATSAPP" ? null : inv.customerEmail ?? null,
+        recipientPhone: sentVia === "WHATSAPP" ? mobile : null,
+        providerMessageId,
+        // Meta accepting the message is not delivery; the webhook updates
+        // this later. Recording "SENT" as if it arrived would overstate it.
+        deliveryStatus: sentVia === "WHATSAPP" ? "sent" : null,
+        errorMessage: sentVia ? null : lastError ?? "Unknown error",
       });
     }
   }
@@ -219,16 +303,8 @@ export function buildReminderEmail(p: {
   daysOffset: number;
   portalUrl?: string;
 }): string {
-  const amountStr = new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(p.amount);
-  const dueDateStr = p.dueDate.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  const amountStr = `₹${formatAmount(p.amount)}`;
+  const dueDateStr = formatDueDate(p.dueDate);
   const headline =
     p.type === "UPCOMING"
       ? `This is a reminder that payment for invoice ${esc(p.invoiceNumber)} is due in ${p.daysOffset} day${p.daysOffset === 1 ? "" : "s"}.`

@@ -47,6 +47,11 @@ export default function RemindersPage() {
   const [rulesSaved, setRulesSaved] = useState(false);
   const [rulesError, setRulesError] = useState<string | null>(null);
 
+  // WhatsApp test send
+  const [testPhone, setTestPhone] = useState("");
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
   // Activity log filters
   const [statusFilter, setStatusFilter] = useState<"ALL" | ReminderLogRow["status"]>("ALL");
   const [typeFilter, setTypeFilter] = useState<"ALL" | ReminderLogRow["type"]>("ALL");
@@ -80,6 +85,25 @@ export default function RemindersPage() {
       await api.patch("/api/org/reminder-settings", { remindersEmailEnabled: next });
     } catch {
       setSettings({ ...settings, remindersEmailEnabled: !next }); // revert
+    }
+  }
+
+  async function sendTest() {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await api.post<{ ok: boolean; error?: string; note?: string }>("/api/org/whatsapp-test", {
+        phone: testPhone,
+      });
+      setTestResult(
+        res.ok
+          ? { ok: true, message: res.note ?? "Meta accepted the message." }
+          : { ok: false, message: res.error ?? "Send failed." }
+      );
+    } catch (err) {
+      setTestResult({ ok: false, message: err instanceof ApiError ? err.message : "Send failed." });
+    } finally {
+      setTesting(false);
     }
   }
 
@@ -133,7 +157,14 @@ export default function RemindersPage() {
     }
   }
 
-  async function toggleDigest(key: "digestDailyEnabled" | "digestWeeklyEnabled" | "ledgerAutoshareEnabled") {
+  async function toggleDigest(
+    key:
+      | "digestDailyEnabled"
+      | "digestWeeklyEnabled"
+      | "ledgerAutoshareEnabled"
+      | "remindersWhatsappEnabled"
+      | "whatsappFallbackToEmail"
+  ) {
     if (!settings) return;
     const next = !settings[key];
     setSettings({ ...settings, [key]: next });
@@ -311,6 +342,90 @@ export default function RemindersPage() {
               </div>
             )}
           </form>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader><h2 className="font-semibold text-ink">WhatsApp Reminders</h2></CardHeader>
+        <CardBody className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="max-w-xl">
+              <p className="text-sm font-medium text-ink">Send reminders on WhatsApp</p>
+              <p className="text-xs text-ink-soft">
+                Reminders go to the customer&rsquo;s mobile number instead of their inbox. Customers without a
+                usable mobile still get an email, so nobody stops being chased.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={canManage ? () => toggleDigest("remindersWhatsappEnabled") : undefined}
+              disabled={!canManage || !settings}
+              aria-pressed={settings?.remindersWhatsappEnabled ?? false}
+              aria-label="Send reminders on WhatsApp"
+              className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${settings?.remindersWhatsappEnabled ? "bg-blue" : "bg-border"}`}
+            >
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${settings?.remindersWhatsappEnabled ? "translate-x-5" : "translate-x-0.5"}`} />
+            </button>
+          </div>
+
+          {settings?.remindersWhatsappEnabled && (
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
+              <div className="max-w-xl">
+                <p className="text-sm font-medium text-ink">Fall back to email when WhatsApp fails</p>
+                <p className="text-xs text-ink-soft">
+                  If a WhatsApp message is rejected, send the same reminder by email instead. Turn this off to
+                  keep WhatsApp customers on WhatsApp only — a failed send is then recorded as failed.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={canManage ? () => toggleDigest("whatsappFallbackToEmail") : undefined}
+                disabled={!canManage || !settings}
+                aria-pressed={settings?.whatsappFallbackToEmail ?? false}
+                aria-label="Fall back to email when WhatsApp fails"
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${settings?.whatsappFallbackToEmail ? "bg-blue" : "bg-border"}`}
+              >
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${settings?.whatsappFallbackToEmail ? "translate-x-5" : "translate-x-0.5"}`} />
+              </button>
+            </div>
+          )}
+
+          {settings && settings.whatsappConfigured === false && (
+            <div className="rounded-lg border border-warning/40 bg-amber-50 p-3 text-xs text-ink">
+              <p className="font-semibold">Not connected yet — nothing will send on WhatsApp.</p>
+              <p className="mt-1 text-ink-soft">
+                {settings.whatsappSetupHint ?? "WhatsApp credentials are not set on this deployment."} You need a
+                Meta Business account with the WhatsApp product, a business number that is not already on the
+                normal WhatsApp app, and the two reminder templates approved in WhatsApp Manager. Until then this
+                switch changes nothing and reminders keep going by email.
+              </p>
+            </div>
+          )}
+
+          {settings?.whatsappConfigured && canManage && (
+            <div className="border-t border-border pt-4">
+              <p className="text-sm font-medium text-ink">Send yourself a test</p>
+              <p className="mb-2 text-xs text-ink-soft">
+                Proves the token, the number and the template approval all work — before any customer is messaged.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={testPhone}
+                  onChange={(e) => setTestPhone(e.target.value)}
+                  placeholder="10-digit mobile"
+                  inputMode="numeric"
+                  aria-label="Mobile number for the test message"
+                  className="w-48 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                />
+                <Button variant="outline" onClick={sendTest} disabled={testing || !testPhone.trim()}>
+                  {testing ? "Sending…" : "Send test"}
+                </Button>
+                {testResult && (
+                  <span className={`text-xs ${testResult.ok ? "text-success" : "text-error"}`}>{testResult.message}</span>
+                )}
+              </div>
+            </div>
+          )}
         </CardBody>
       </Card>
 

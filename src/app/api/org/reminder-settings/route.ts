@@ -4,6 +4,7 @@ import { organizations } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_MANAGE_TEAM } from "@/lib/auth";
 import { errorResponse, ValidationError } from "@/lib/api-helpers";
+import { whatsappConfigured, whatsappSetupHint } from "@/lib/whatsapp";
 
 export async function GET() {
   try {
@@ -22,12 +23,21 @@ export async function GET() {
         digestWeeklyEnabled: organizations.digestWeeklyEnabled,
         ledgerAutoshareEnabled: organizations.ledgerAutoshareEnabled,
         ledgerAutoshareDay: organizations.ledgerAutoshareDay,
+        remindersWhatsappEnabled: organizations.remindersWhatsappEnabled,
+        whatsappFallbackToEmail: organizations.whatsappFallbackToEmail,
       })
       .from(organizations)
       .where(eq(organizations.id, user.organizationId))
       .limit(1);
 
-    return NextResponse.json(org);
+    // Whether this deployment can actually send on WhatsApp is a server
+    // fact, not a per-org setting — the UI needs it to explain why a
+    // switched-on toggle still is not sending.
+    return NextResponse.json({
+      ...org,
+      whatsappConfigured: whatsappConfigured(),
+      whatsappSetupHint: whatsappSetupHint(),
+    });
   } catch (err) {
     return errorResponse(err);
   }
@@ -89,6 +99,11 @@ export async function PATCH(req: NextRequest) {
       update.digestWeeklyEnabled = body.digestWeeklyEnabled;
     }
 
+    // WhatsApp reminders
+    for (const key of ["remindersWhatsappEnabled", "whatsappFallbackToEmail"] as const) {
+      if (typeof body[key] === "boolean") update[key] = body[key];
+    }
+
     // Monthly ledger auto-share
     if (typeof body.ledgerAutoshareEnabled === "boolean") {
       update.ledgerAutoshareEnabled = body.ledgerAutoshareEnabled;
@@ -121,6 +136,8 @@ export async function PATCH(req: NextRequest) {
         digestWeeklyEnabled: organizations.digestWeeklyEnabled,
         ledgerAutoshareEnabled: organizations.ledgerAutoshareEnabled,
         ledgerAutoshareDay: organizations.ledgerAutoshareDay,
+        remindersWhatsappEnabled: organizations.remindersWhatsappEnabled,
+        whatsappFallbackToEmail: organizations.whatsappFallbackToEmail,
       });
 
     return NextResponse.json(org);

@@ -232,6 +232,13 @@ export const organizations = pgTable("organizations", {
   // gets their statement plus a link to their self-service portal.
   ledgerAutoshareEnabled: boolean("ledger_autoshare_enabled").notNull().default(false),
   ledgerAutoshareDay: integer("ledger_autoshare_day").notNull().default(2),
+  // WhatsApp reminders (see src/lib/whatsapp.ts). Off by default: sending
+  // needs Meta Cloud API credentials and approved templates, so switching it
+  // on before that is set up would only produce failures. When on, reminders
+  // try WhatsApp first and fall back to email per the setting below — a
+  // customer with no usable mobile should still be chased, not skipped.
+  remindersWhatsappEnabled: boolean("reminders_whatsapp_enabled").notNull().default(false),
+  whatsappFallbackToEmail: boolean("whatsapp_fallback_to_email").notNull().default(true),
   // Optional — nothing captures this at signup today, so existing orgs will
   // show "—" until a human fills it in via Settings. Never fabricated.
   phone: text("phone"),
@@ -513,12 +520,22 @@ export const reminderLogs = pgTable(
     channel: channelEnum("channel").notNull().default("EMAIL"),
     status: reminderStatusEnum("status").notNull(),
     recipientEmail: text("recipient_email"),
+    // Set when the send went out over WhatsApp instead of email.
+    recipientPhone: text("recipient_phone"),
+    // Meta's message id. Delivery receipts arrive later on a webhook and are
+    // matched back to this row by it, so "sent" and "actually delivered"
+    // stay distinguishable — on WhatsApp they are often not the same thing.
+    providerMessageId: text("provider_message_id"),
+    // Last status Meta reported: sent / delivered / read / failed / undelivered.
+    deliveryStatus: text("delivery_status"),
+    deliveryUpdatedAt: timestamp("delivery_updated_at"),
     errorMessage: text("error_message"),
     sentAt: timestamp("sent_at").notNull().defaultNow(),
   },
   (t) => [
     index("reminder_logs_org_idx").on(t.organizationId, t.sentAt),
     index("reminder_logs_invoice_milestone_idx").on(t.invoiceId, t.type, t.daysOffset),
+    index("reminder_logs_provider_message_idx").on(t.providerMessageId),
   ]
 );
 
