@@ -50,7 +50,7 @@ export default function RemindersPage() {
   // WhatsApp test send
   const [testPhone, setTestPhone] = useState("");
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [testResult, setTestResult] = useState<{ tone: "ok" | "warn" | "bad"; message: string } | null>(null);
 
   // Activity log filters
   const [statusFilter, setStatusFilter] = useState<"ALL" | ReminderLogRow["status"]>("ALL");
@@ -92,16 +92,22 @@ export default function RemindersPage() {
     setTesting(true);
     setTestResult(null);
     try {
-      const res = await api.post<{ ok: boolean; error?: string; note?: string }>("/api/org/whatsapp-test", {
-        phone: testPhone,
-      });
+      const res = await api.post<{ ok: boolean; error?: string; note?: string; templateApproved?: boolean }>(
+        "/api/org/whatsapp-test",
+        { phone: testPhone }
+      );
       setTestResult(
         res.ok
-          ? { ok: true, message: res.note ?? "Meta accepted the message." }
-          : { ok: false, message: res.error ?? "Send failed." }
+          ? {
+              // A message that only went out as hello_world is not a pass:
+              // the connection works but no real reminder can send yet.
+              tone: res.templateApproved === false ? "warn" : "ok",
+              message: res.note ?? "Meta accepted the message.",
+            }
+          : { tone: "bad", message: res.error ?? "Send failed." }
       );
     } catch (err) {
-      setTestResult({ ok: false, message: err instanceof ApiError ? err.message : "Send failed." });
+      setTestResult({ tone: "bad", message: err instanceof ApiError ? err.message : "Send failed." });
     } finally {
       setTesting(false);
     }
@@ -394,10 +400,30 @@ export default function RemindersPage() {
             <div className="rounded-lg border border-warning/40 bg-amber-50 p-3 text-xs text-ink">
               <p className="font-semibold">Not connected yet — nothing will send on WhatsApp.</p>
               <p className="mt-1 text-ink-soft">
-                {settings.whatsappSetupHint ?? "WhatsApp credentials are not set on this deployment."} You need a
-                Meta Business account with the WhatsApp product, a business number that is not already on the
-                normal WhatsApp app, and the two reminder templates approved in WhatsApp Manager. Until then this
-                switch changes nothing and reminders keep going by email.
+                {settings.whatsappSetupHint ?? "WhatsApp credentials are not set on this deployment."} Until they
+                are, this switch changes nothing and reminders keep going by email.
+              </p>
+              <p className="mt-3 font-semibold">To try it without verifying a business:</p>
+              <ol className="mt-1 list-decimal space-y-1 pl-4 text-ink-soft">
+                <li>
+                  At developers.facebook.com create an app and add the WhatsApp product. Meta gives you a free
+                  test number straight away — no business verification, no card.
+                </li>
+                <li>
+                  On the API Setup page, add your own mobile under &ldquo;To&rdquo; as a test recipient. The test
+                  number only delivers to numbers on that list, up to five of them.
+                </li>
+                <li>
+                  Copy the <span className="font-mono">Phone number ID</span> and the temporary access token into{" "}
+                  <span className="font-mono">WHATSAPP_PHONE_NUMBER_ID</span> and{" "}
+                  <span className="font-mono">WHATSAPP_ACCESS_TOKEN</span>, then redeploy.
+                </li>
+                <li>Come back here and use the test button that appears.</li>
+              </ol>
+              <p className="mt-2 text-ink-soft">
+                The test token lasts about a day and the test number is a US one, so this proves the plumbing
+                rather than being something to send customers. Real sending needs your own number, business
+                verification and approved templates.
               </p>
             </div>
           )}
@@ -421,7 +447,13 @@ export default function RemindersPage() {
                   {testing ? "Sending…" : "Send test"}
                 </Button>
                 {testResult && (
-                  <span className={`text-xs ${testResult.ok ? "text-success" : "text-error"}`}>{testResult.message}</span>
+                  <span
+                    className={`text-xs ${
+                      testResult.tone === "ok" ? "text-success" : testResult.tone === "warn" ? "text-warning" : "text-error"
+                    }`}
+                  >
+                    {testResult.message}
+                  </span>
                 )}
               </div>
             </div>

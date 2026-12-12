@@ -71,6 +71,19 @@ export function normalizeIndianMobile(raw: string | null | undefined): string | 
   return null;
 }
 
+/**
+ * The one template every WhatsApp account has from day one. Meta ships it
+ * pre-approved on the free test number, so it is the only thing that can
+ * prove the token and phone number id work before any template of our own
+ * has been through approval.
+ */
+export const HELLO_WORLD_TEMPLATE = "hello_world";
+
+/** Template missing or not yet approved — distinct from a broken connection. */
+export function isTemplateProblem(error: string | undefined): boolean {
+  return Boolean(error && /template/i.test(error));
+}
+
 export type WhatsAppResult = {
   ok: boolean;
   /** Meta's message id, for matching delivery receipts to the send. */

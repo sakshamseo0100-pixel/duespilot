@@ -6,7 +6,9 @@ import {
   sendWhatsAppTemplate,
   normalizeIndianMobile,
   whatsappSetupHint,
+  isTemplateProblem,
   WHATSAPP_TEMPLATES,
+  HELLO_WORLD_TEMPLATE,
 } from "@/lib/whatsapp";
 
 // A one-off send to a number the owner types in, so the whole chain —
@@ -39,9 +41,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Sent as the real upcoming-due template, because that is what proves
-    // the template is approved. A plain text message would succeed even
-    // with no template approved and give false confidence.
+    // Two things can be wrong, and they need different fixes: the
+    // connection (token, phone number id, recipient allowed) or the
+    // template (not created, not approved). So try the real reminder
+    // template first, and when only the template is the problem fall back
+    // to hello_world — the one template Meta ships pre-approved on every
+    // account. That separates "nothing works" from "everything works
+    // except the template is still in review", which on day one of a Meta
+    // setup is almost always the case.
     const result = await sendWhatsAppTemplate({
       to: mobile,
       templateName: WHATSAPP_TEMPLATES.upcoming.name,
@@ -55,22 +62,41 @@ export async function POST(req: NextRequest) {
       ],
     });
 
+    let outcome = result;
+    let usedFallback = false;
+    if (!result.ok && isTemplateProblem(result.error)) {
+      const fallback = await sendWhatsAppTemplate({
+        to: mobile,
+        templateName: HELLO_WORLD_TEMPLATE,
+        variables: [],
+      });
+      if (fallback.ok) {
+        outcome = fallback;
+        usedFallback = true;
+      }
+    }
+
     await audit({
       organizationId: user.organizationId,
       userId: user.id,
       action: "WHATSAPP_TEST_SEND",
       entityType: "organization",
       entityId: user.organizationId,
-      detail: `Test WhatsApp to ${mobile}: ${result.ok ? "accepted by Meta" : result.error}`,
+      detail: `Test WhatsApp to ${mobile}: ${
+        outcome.ok ? (usedFallback ? "connection works, reminder template not approved yet" : "accepted by Meta") : outcome.error
+      }`,
     });
 
-    if (!result.ok) {
-      return NextResponse.json({ ok: false, error: result.error }, { status: 200 });
+    if (!outcome.ok) {
+      return NextResponse.json({ ok: false, error: outcome.error }, { status: 200 });
     }
     return NextResponse.json({
       ok: true,
-      messageId: result.messageId,
-      note: "Meta accepted the message. If it does not arrive, check the delivery status in the activity log — accepted is not the same as delivered.",
+      messageId: outcome.messageId,
+      templateApproved: !usedFallback,
+      note: usedFallback
+        ? `Connection works — a "hello world" test message is on its way. Your reminder template (${WHATSAPP_TEMPLATES.upcoming.name}) is not approved yet, so real reminders still cannot send. Create it in WhatsApp Manager and test again.`
+        : "Meta accepted the message. If it does not arrive, check the delivery status in the activity log — accepted is not the same as delivered.",
     });
   } catch (err) {
     return errorResponse(err);
