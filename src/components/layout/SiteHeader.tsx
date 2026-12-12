@@ -152,7 +152,7 @@ export function SiteHeader() {
   const [mobileResourcesOpen, setMobileResourcesOpen] = useState(false);
   const pathname = usePathname();
 
-  if (pathname?.startsWith("/dashboard") || pathname?.startsWith("/admin") || pathname?.startsWith("/login") || pathname?.startsWith("/forgot-password")) {
+  if (pathname?.startsWith("/dashboard") || pathname?.startsWith("/admin") || pathname?.startsWith("/p/") || pathname?.startsWith("/login") || pathname?.startsWith("/forgot-password")) {
     return null;
   }
 

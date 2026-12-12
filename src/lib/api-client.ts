@@ -211,15 +211,18 @@ export type ReminderSettings = {
   // Owner digests
   digestDailyEnabled: boolean;
   digestWeeklyEnabled: boolean;
+  // Monthly ledger statements to customers
+  ledgerAutoshareEnabled: boolean;
+  ledgerAutoshareDay: number; // 1-28
 };
 
 export type ReminderLogRow = {
   id: string;
-  invoiceId: string;
-  invoiceNumber: string;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
   customerId: string;
   customerName: string;
-  type: "UPCOMING" | "OVERDUE";
+  type: "UPCOMING" | "OVERDUE" | "MANUAL" | "LEDGER";
   daysOffset: number;
   channel: string;
   status: "SENT" | "FAILED" | "SKIPPED";

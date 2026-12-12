@@ -32,8 +32,8 @@ export default function ContactPage() {
             </div>
             <Card className="mt-8 p-5">
               <p className="text-xs text-ink-soft">
-                Submitted leads are saved to our database and reviewed by the DuesPilot team —
-                they&rsquo;re not yet synced to an external CRM.
+                Your details are stored securely and reviewed by the DuesPilot team. We don&rsquo;t share
+                them with anyone else &mdash; see our privacy policy.
               </p>
             </Card>
           </div>

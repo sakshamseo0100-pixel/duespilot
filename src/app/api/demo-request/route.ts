@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { demoRequests } from "@/db/schema";
+import { hubspotConfigured, upsertHubspotContact } from "@/lib/hubspot";
 
 type DemoRequestPayload = {
   fullName: string;
@@ -71,6 +72,22 @@ export async function POST(request: NextRequest) {
     preferredContactMethod: body.preferredContactMethod ? String(body.preferredContactMethod) : null,
     message: body.message ? String(body.message) : null,
   });
+
+  // Push to HubSpot when configured. Fire-and-forget from the visitor's
+  // point of view: the lead is already in our DB, and a CRM hiccup must
+  // never turn into an error on the public form.
+  if (hubspotConfigured()) {
+    const synced = await upsertHubspotContact({
+      fullName: body.fullName!,
+      businessName: body.businessName!,
+      businessEmail: body.businessEmail!,
+      phone: body.phone!,
+      industry: body.industry!,
+      city: body.city!,
+      message: body.message ?? null,
+    });
+    if (!synced.ok) console.error("[hubspot] lead sync failed:", synced.error);
+  }
 
   return NextResponse.json({ ok: true });
 }

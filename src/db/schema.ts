@@ -94,7 +94,7 @@ export const subscriptionStatusEnum = pgEnum("subscription_status", [
   "CANCELLED",
 ]);
 
-export const reminderTypeEnum = pgEnum("reminder_type", ["UPCOMING", "OVERDUE", "MANUAL"]);
+export const reminderTypeEnum = pgEnum("reminder_type", ["UPCOMING", "OVERDUE", "MANUAL", "LEDGER"]);
 
 export const reminderStatusEnum = pgEnum("reminder_status", [
   "SENT",
@@ -227,6 +227,11 @@ export const organizations = pgTable("organizations", {
   // newly due; weekly = Monday ageing summary of the past week.
   digestDailyEnabled: boolean("digest_daily_enabled").notNull().default(false),
   digestWeeklyEnabled: boolean("digest_weekly_enabled").notNull().default(false),
+  // Monthly ledger auto-share (see src/lib/ledger-share.ts): on the given
+  // day of each month, every customer with an email and a non-zero balance
+  // gets their statement plus a link to their self-service portal.
+  ledgerAutoshareEnabled: boolean("ledger_autoshare_enabled").notNull().default(false),
+  ledgerAutoshareDay: integer("ledger_autoshare_day").notNull().default(2),
   // Optional — nothing captures this at signup today, so existing orgs will
   // show "—" until a human fills it in via Settings. Never fabricated.
   phone: text("phone"),
@@ -315,11 +320,17 @@ export const customers = pgTable(
     // on the customer list — see src/lib/risk-score.ts.
     creditLimit: doublePrecision("credit_limit"),
     notes: text("notes"),
+    // Self-service portal: an unguessable token that lets this customer open
+    // their own statement at /p/<token> with no login (see src/app/p and
+    // src/lib/portal.ts). Nullable — generated lazily the first time a link
+    // is needed, so existing rows don't all need one up front.
+    portalToken: text("portal_token"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("customers_org_code_idx").on(t.organizationId, t.code),
+    uniqueIndex("customers_portal_token_idx").on(t.portalToken),
     index("customers_org_idx").on(t.organizationId),
   ]
 );
@@ -446,6 +457,10 @@ export const followUps = pgTable(
     channel: channelEnum("channel").notNull(),
     priority: text("priority").notNull().default("Medium"),
     promiseToPayDate: timestamp("promise_to_pay_date"),
+    // Set when the daily cron has already alerted the assignee that this
+    // promised date passed without payment — so one broken promise produces
+    // exactly one alert, not one per day.
+    promiseAlertSentAt: timestamp("promise_alert_sent_at"),
     nextAction: text("next_action"),
     notes: text("notes"),
     assignedToId: text("assigned_to_id").references(() => users.id),
@@ -484,9 +499,9 @@ export const reminderLogs = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organizations.id),
-    invoiceId: text("invoice_id")
-      .notNull()
-      .references(() => invoices.id, { onDelete: "cascade" }),
+    // Nullable since LEDGER sends (monthly statements) are per-customer,
+    // not per-invoice. UPCOMING/OVERDUE/MANUAL always set it.
+    invoiceId: text("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
     customerId: text("customer_id")
       .notNull()
       .references(() => customers.id),

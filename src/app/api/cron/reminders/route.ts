@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runReminderSweep } from "@/lib/reminder-engine";
 import { runOwnerDigests } from "@/lib/digest";
+import { runPromiseToPayAlerts } from "@/lib/promise-alerts";
+import { runLedgerAutoshare } from "@/lib/ledger-share";
 import { sweepExpiredAdminGrants } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +31,11 @@ export async function GET(req: NextRequest) {
     // today" is already reflected in the numbers. Opt-in per org; a failed
     // send is logged and never fails the whole cron.
     const digests = await runOwnerDigests();
-    return NextResponse.json({ ok: true, ...result, adminSweep, digests });
+    // Broken promise-to-pay dates → one alert each to the assignee + managers.
+    const promiseAlerts = await runPromiseToPayAlerts();
+    // Monthly ledger statements to customers (only on each org's chosen day).
+    const ledgerShare = await runLedgerAutoshare();
+    return NextResponse.json({ ok: true, ...result, adminSweep, digests, promiseAlerts, ledgerShare });
   } catch (err) {
     console.error("[cron/reminders] sweep failed:", err);
     return NextResponse.json(

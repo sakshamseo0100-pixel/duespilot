@@ -26,7 +26,7 @@ export async function GET() {
         sentAt: reminderLogs.sentAt,
       })
       .from(reminderLogs)
-      .innerJoin(invoices, eq(reminderLogs.invoiceId, invoices.id))
+      .leftJoin(invoices, eq(reminderLogs.invoiceId, invoices.id))
       .innerJoin(customers, eq(reminderLogs.customerId, customers.id))
       .where(and(eq(reminderLogs.organizationId, user.organizationId)))
       .orderBy(desc(reminderLogs.sentAt))

@@ -101,7 +101,11 @@ export async function POST(req: NextRequest) {
         if (existingCust[0]) {
           customerId = existingCust[0].id;
         } else {
-          if (!customerPhone) {
+          // A Tally/BUSY export has party names but no phone numbers. We'd
+          // rather import the invoices and let the team add contact details
+          // than throw the whole ledger away — reminders already skip (and
+          // log) customers with no email, so nothing silently misfires.
+          if (!customerPhone && !body.allowMissingPhone) {
             results.push({
               rowNumber,
               status: "skipped",
@@ -131,7 +135,7 @@ export async function POST(req: NextRequest) {
               code: `CUST-${nextSeq}`,
               businessName: customerName,
               contactPerson: customerName,
-              phone: customerPhone,
+              phone: customerPhone || "",
             })
             .returning();
           customerId = created.id;

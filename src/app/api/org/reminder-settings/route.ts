@@ -20,6 +20,8 @@ export async function GET() {
         reminderBadDebtAfterDays: organizations.reminderBadDebtAfterDays,
         digestDailyEnabled: organizations.digestDailyEnabled,
         digestWeeklyEnabled: organizations.digestWeeklyEnabled,
+        ledgerAutoshareEnabled: organizations.ledgerAutoshareEnabled,
+        ledgerAutoshareDay: organizations.ledgerAutoshareDay,
       })
       .from(organizations)
       .where(eq(organizations.id, user.organizationId))
@@ -87,6 +89,18 @@ export async function PATCH(req: NextRequest) {
       update.digestWeeklyEnabled = body.digestWeeklyEnabled;
     }
 
+    // Monthly ledger auto-share
+    if (typeof body.ledgerAutoshareEnabled === "boolean") {
+      update.ledgerAutoshareEnabled = body.ledgerAutoshareEnabled;
+    }
+    if (body.ledgerAutoshareDay !== undefined) {
+      const n = Number(body.ledgerAutoshareDay);
+      if (!Number.isInteger(n) || n < 1 || n > 28) {
+        throw new ValidationError("Statement day must be between 1 and 28.", { ledgerAutoshareDay: "1-28" });
+      }
+      update.ledgerAutoshareDay = n;
+    }
+
     if (Object.keys(update).length === 0) {
       throw new ValidationError("No valid fields to update.");
     }
@@ -105,6 +119,8 @@ export async function PATCH(req: NextRequest) {
         reminderBadDebtAfterDays: organizations.reminderBadDebtAfterDays,
         digestDailyEnabled: organizations.digestDailyEnabled,
         digestWeeklyEnabled: organizations.digestWeeklyEnabled,
+        ledgerAutoshareEnabled: organizations.ledgerAutoshareEnabled,
+        ledgerAutoshareDay: organizations.ledgerAutoshareDay,
       });
 
     return NextResponse.json(org);

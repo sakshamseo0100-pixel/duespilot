@@ -7,6 +7,7 @@ import { ArrowLeft, Download, FileSpreadsheet, Loader2, UploadCloud } from "luci
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api, ApiError } from "@/lib/api-client";
+import { parseTallyXml, type TallyParseResult } from "@/lib/tally-xml";
 
 // The fields DuesPilot needs. Matches the sample template's columns.
 const TARGET_FIELDS = [
@@ -56,14 +57,57 @@ export default function ImportInvoicesPage() {
     () => Object.fromEntries(TARGET_FIELDS.map((f) => [f.key, null])) as Record<TargetKey, string | null>
   );
   const [parseError, setParseError] = useState<string | null>(null);
+  const [tally, setTally] = useState<TallyParseResult | null>(null);
   const [importing, setImporting] = useState(false);
   const [summary, setSummary] = useState<{ totalRows: number; imported: number; skipped: number; results: ImportRowResult[] } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   function onFile(file: File) {
     setParseError(null);
+    setTally(null);
     setFileName(file.name);
     const reader = new FileReader();
+
+    // Tally XML export: parse into the same row shape as the sheet importer,
+    // with the column mapping already done, so the user goes straight to
+    // the preview. Everything downstream (validation, duplicates, customer
+    // auto-create, plan limits) is shared with the Excel path.
+    if (/\.xml$/i.test(file.name)) {
+      reader.onload = (e) => {
+        try {
+          const parsed = parseTallyXml(String(e.target?.result ?? ""));
+          const COLS: Record<TargetKey, string> = {
+            invoiceNumber: "Invoice Number",
+            customerName: "Customer Name",
+            customerPhone: "Customer Phone",
+            invoiceDate: "Invoice Date",
+            dueDate: "Due Date",
+            amount: "Amount",
+            notes: "Notes",
+          };
+          setHeaders(Object.values(COLS));
+          setRawRows(
+            parsed.rows.map((r) => ({
+              [COLS.invoiceNumber]: r.invoiceNumber,
+              [COLS.customerName]: r.customerName,
+              [COLS.customerPhone]: r.customerPhone,
+              [COLS.invoiceDate]: r.invoiceDate,
+              [COLS.dueDate]: r.dueDate,
+              [COLS.amount]: r.amount,
+              [COLS.notes]: r.notes,
+            }))
+          );
+          setMapping(COLS);
+          setTally(parsed);
+          setStep("preview");
+        } catch (err) {
+          setParseError(err instanceof Error ? err.message : "Could not read this Tally XML file.");
+        }
+      };
+      reader.readAsText(file);
+      return;
+    }
+
     reader.onload = (e) => {
       try {
         const data = e.target?.result;
@@ -110,7 +154,7 @@ export default function ImportInvoicesPage() {
     try {
       const result = await api.post<{ totalRows: number; imported: number; skipped: number; results: ImportRowResult[] }>(
         "/api/invoices/import/commit",
-        { rows: mappedRows }
+        { rows: mappedRows, allowMissingPhone: Boolean(tally) }
       );
       setSummary(result);
       setStep("done");
@@ -146,7 +190,7 @@ export default function ImportInvoicesPage() {
             }}
           >
             <FileSpreadsheet className="h-10 w-10 text-ink-soft" />
-            <p className="text-sm font-medium text-ink">Drag and drop your Excel or CSV file here</p>
+            <p className="text-sm font-medium text-ink">Drag and drop your Excel, CSV or Tally XML file here</p>
             <p className="text-xs text-ink-soft">or</p>
             <Button size="sm" onClick={() => fileInput.current?.click()}>
               <UploadCloud className="h-4 w-4" /> Choose a file
@@ -154,7 +198,7 @@ export default function ImportInvoicesPage() {
             <input
               ref={fileInput}
               type="file"
-              accept=".csv,.xlsx,.xls"
+              accept=".csv,.xlsx,.xls,.xml"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
@@ -162,6 +206,15 @@ export default function ImportInvoicesPage() {
               }}
             />
             {parseError && <p className="mt-2 text-sm text-error">{parseError}</p>}
+            <div className="mt-6 w-full max-w-lg rounded-lg border border-border bg-surface p-3 text-left text-xs text-ink-soft">
+              <p className="font-semibold text-ink">Coming from Tally?</p>
+              <p className="mt-1">
+                In Tally, open <strong>Display → Account Books → Sales Register</strong> (or Day Book), set the
+                period, press <strong>Alt+E (Export)</strong>, choose format <strong>XML</strong>, and upload the
+                file here. Sales vouchers become invoices; party names become customers (you can add phone
+                numbers afterwards). BUSY users: export to Excel and upload that instead.
+              </p>
+            </div>
           </div>
         )}
 
@@ -202,6 +255,29 @@ export default function ImportInvoicesPage() {
 
         {step === "preview" && (
           <div className="mt-6 space-y-4">
+            {tally && (
+              <div className="rounded-lg border border-blue-light bg-blue-light/30 p-3 text-xs text-ink">
+                <p className="font-semibold">
+                  Tally export read{tally.companyName ? ` — ${tally.companyName}` : ""}: {tally.vouchersSeen} voucher(s),{" "}
+                  {tally.salesVouchers} sales, {tally.rows.length} ready to import.
+                </p>
+                <p className="mt-1 text-ink-soft">
+                  Due dates use each bill&rsquo;s credit period from Tally, or 30 days when none is set. New
+                  customers are created from the party name — add their phone/email on the customer page
+                  afterwards so reminders can reach them.
+                </p>
+                {tally.skipped.length > 0 && (
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-ink-soft">{tally.skipped.length} voucher(s) skipped</summary>
+                    <ul className="mt-1 list-disc pl-5 text-ink-soft">
+                      {tally.skipped.slice(0, 20).map((sk, i) => (
+                        <li key={i}>{sk.voucher}: {sk.reason}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
             <p className="text-sm text-ink-soft">
               Review the first rows below. Rows with a problem are flagged in red — fix the mapping or the
               source file and re-upload if needed, or continue to import just the valid rows.

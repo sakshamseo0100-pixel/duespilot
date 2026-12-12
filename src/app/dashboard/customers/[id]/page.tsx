@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft, Mail, Phone, MapPin, Loader2, Pencil, StickyNote, PhoneCall, Wallet,
-  FileText, AlertTriangle, ShieldAlert, Clock, Building2, Hash, CreditCard,
+  FileText, AlertTriangle, ShieldAlert, Clock, Building2, Hash, CreditCard, Link2, Check,
 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge, InvoiceStatusBadge, type InvoiceEffectiveStatus } from "@/components/ui/Badge";
@@ -86,6 +86,24 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
   const [remindersEnabled, setRemindersEnabled] = useState<boolean | null>(null);
 
   const [editOpen, setEditOpen] = useState(false);
+  const [portalCopying, setPortalCopying] = useState(false);
+  const [portalCopied, setPortalCopied] = useState(false);
+
+  async function copyPortalLink() {
+    setPortalCopying(true);
+    try {
+      const { url } = await api.get<{ url: string }>(`/api/customers/${id}/portal-link`);
+      await navigator.clipboard.writeText(url);
+      setPortalCopied(true);
+      setTimeout(() => setPortalCopied(false), 2500);
+    } catch {
+      // Clipboard can be blocked (http, iframe); fall back to showing it.
+      const { url } = await api.get<{ url: string }>(`/api/customers/${id}/portal-link`).catch(() => ({ url: "" }));
+      if (url) window.prompt("Copy this statement link:", url);
+    } finally {
+      setPortalCopying(false);
+    }
+  }
   const [noteModal, setNoteModal] = useState<"NOTE" | "CALL" | null>(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
 
@@ -176,6 +194,10 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </Button>
             )}
+            <Button variant="outline" size="sm" onClick={copyPortalLink} disabled={portalCopying} title="Copy the customer's self-service statement link">
+              {portalCopied ? <Check className="h-3.5 w-3.5 text-success" /> : portalCopying ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+              {portalCopied ? "Link copied" : "Statement link"}
+            </Button>
             {canAct && (
               <>
                 <Button variant="outline" size="sm" onClick={() => setNoteModal("NOTE")}>
@@ -389,7 +411,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
             <CardHeader><h3 className="font-semibold text-ink">Properties</h3></CardHeader>
             <CardBody className="space-y-2.5 text-sm">
               <PropertyRow icon={Building2} label="Contact person" value={customer.contactPerson || "—"} />
-              <PropertyRow icon={Phone} label="Phone" value={customer.phone} />
+              <PropertyRow icon={Phone} label="Phone" value={customer.phone || "Not added yet"} />
               {customer.email && <PropertyRow icon={Mail} label="Email" value={customer.email} />}
               {customer.gstin && <PropertyRow icon={Hash} label="GSTIN" value={customer.gstin} />}
               {customer.billingAddress && <PropertyRow icon={MapPin} label="Billing address" value={customer.billingAddress} />}

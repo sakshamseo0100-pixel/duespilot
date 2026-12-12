@@ -9,6 +9,12 @@ import { Badge } from "@/components/ui/Badge";
 import { api, ApiError, type ReminderSettings, type ReminderLogRow } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
 
+function milestoneLabel(l: ReminderLogRow): string {
+  if (l.type === "LEDGER") return "Monthly statement";
+  if (l.type === "MANUAL") return "Manual";
+  return l.type === "UPCOMING" ? `Due in ${l.daysOffset}d` : `${l.daysOffset}d overdue`;
+}
+
 const CAN_MANAGE = ["OWNER", "ADMIN"];
 
 const STATUS_BADGE: Record<ReminderLogRow["status"], { tone: "success" | "error" | "neutral"; label: string; icon: React.ReactNode }> = {
@@ -116,7 +122,18 @@ export default function RemindersPage() {
     }
   }
 
-  async function toggleDigest(key: "digestDailyEnabled" | "digestWeeklyEnabled") {
+  async function saveLedgerDay(day: number) {
+    if (!settings) return;
+    const prev = settings.ledgerAutoshareDay;
+    setSettings({ ...settings, ledgerAutoshareDay: day });
+    try {
+      await api.patch("/api/org/reminder-settings", { ledgerAutoshareDay: day });
+    } catch {
+      setSettings({ ...settings, ledgerAutoshareDay: prev });
+    }
+  }
+
+  async function toggleDigest(key: "digestDailyEnabled" | "digestWeeklyEnabled" | "ledgerAutoshareEnabled") {
     if (!settings) return;
     const next = !settings[key];
     setSettings({ ...settings, [key]: next });
@@ -140,9 +157,9 @@ export default function RemindersPage() {
       `reminder-activity-${new Date().toISOString().slice(0, 10)}.csv`,
       filteredLogs.map((l) => ({
         "Sent at": new Date(l.sentAt).toLocaleString("en-IN"),
-        Invoice: l.invoiceNumber,
+        Invoice: l.invoiceNumber ?? "—",
         Customer: l.customerName,
-        Milestone: l.type === "UPCOMING" ? `Due in ${l.daysOffset}d` : `${l.daysOffset}d overdue`,
+        Milestone: milestoneLabel(l),
         Channel: l.channel,
         Status: l.status,
         Recipient: l.recipientEmail ?? "",
@@ -298,6 +315,47 @@ export default function RemindersPage() {
       </Card>
 
       <Card>
+        <CardHeader><h2 className="font-semibold text-ink">Monthly Statement to Customers</h2></CardHeader>
+        <CardBody>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="max-w-xl">
+              <p className="text-sm font-medium text-ink">Auto-share ledger statements</p>
+              <p className="text-xs text-ink-soft">
+                Once a month, every customer with an email and an open balance gets their statement — open
+                invoices, what&rsquo;s overdue, and a link to their self-service page where they can report a
+                payment. Shows up in the activity log below as &ldquo;Monthly statement&rdquo;.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-xs text-ink-soft">
+                On day
+                <select
+                  value={settings?.ledgerAutoshareDay ?? 2}
+                  disabled={!canManage || !settings}
+                  onChange={(e) => saveLedgerDay(Number(e.target.value))}
+                  className="rounded-lg border border-border bg-surface px-2 py-1 text-sm text-ink"
+                >
+                  {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+                of each month
+              </label>
+              <button
+                type="button"
+                onClick={canManage ? () => toggleDigest("ledgerAutoshareEnabled") : undefined}
+                disabled={!canManage || !settings}
+                aria-pressed={settings?.ledgerAutoshareEnabled ?? false}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-60 ${settings?.ledgerAutoshareEnabled ? "bg-blue" : "bg-border"}`}
+              >
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${settings?.ledgerAutoshareEnabled ? "translate-x-5" : "translate-x-0.5"}`} />
+              </button>
+            </div>
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
         <CardHeader><h2 className="font-semibold text-ink">My Reports (owner digest)</h2></CardHeader>
         <CardBody className="space-y-1">
           <p className="mb-3 text-sm text-ink-soft">
@@ -358,6 +416,7 @@ export default function RemindersPage() {
             >
               <option value="ALL">All types</option>
               <option value="UPCOMING">Upcoming</option>
+              <option value="LEDGER">Monthly statement</option>
               <option value="OVERDUE">Overdue</option>
             </select>
             <Button type="button" size="sm" variant="outline" onClick={exportCsv} disabled={filteredLogs.length === 0}>
@@ -390,10 +449,10 @@ export default function RemindersPage() {
                 <tbody>
                   {filteredLogs.map((l) => (
                     <tr key={l.id} className="border-b border-border last:border-0">
-                      <td className="py-2 pr-4 font-medium text-ink">{l.invoiceNumber}</td>
+                      <td className="py-2 pr-4 font-medium text-ink">{l.invoiceNumber ?? <span className="text-ink-soft">Statement</span>}</td>
                       <td className="py-2 pr-4 text-ink-soft">{l.customerName}</td>
                       <td className="py-2 pr-4 text-ink-soft">
-                        {l.type === "UPCOMING" ? `Due in ${l.daysOffset}d` : `${l.daysOffset}d overdue`}
+                        {milestoneLabel(l)}
                       </td>
                       <td className="py-2 pr-4">
                         <Badge tone={STATUS_BADGE[l.status].tone}>

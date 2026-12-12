@@ -48,7 +48,7 @@ const columns = [
 
 export function SiteFooter() {
   const pathname = usePathname();
-  if (pathname?.startsWith("/dashboard") || pathname?.startsWith("/login") || pathname?.startsWith("/forgot-password")) {
+  if (pathname?.startsWith("/dashboard") || pathname?.startsWith("/p/") || pathname?.startsWith("/login") || pathname?.startsWith("/forgot-password")) {
     return null;
   }
 

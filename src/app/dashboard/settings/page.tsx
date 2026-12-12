@@ -184,11 +184,20 @@ export default function SettingsPage() {
               {reminderSettings ? (reminderSettings.digestDailyEnabled || reminderSettings.digestWeeklyEnabled ? "Enabled" : "Off") : "—"}
             </Badge>
           </div>
+          <div className="mb-3 flex items-center justify-between gap-4 border-b border-border py-3">
+            <div>
+              <p className="text-sm font-medium text-ink">Promise-to-pay alerts</p>
+              <p className="text-xs text-ink-soft">
+                When a promised payment date passes with the invoice still open, the assigned user and all
+                owners/admins get a notification — once per broken promise. Always on.
+              </p>
+            </div>
+            <Badge tone="success">Enabled</Badge>
+          </div>
           <p className="mb-2 text-xs text-warning">
-            The toggles below reflect intent only — these channels aren&rsquo;t wired up yet.
+            The toggle below reflects intent only — this channel isn&rsquo;t wired up yet.
           </p>
           <Toggle label="WhatsApp reminders" desc="Requires the official WhatsApp Business Platform integration to be configured." />
-          <Toggle label="Promise-to-pay alerts" desc="Notify the assigned user when a promised payment date passes." defaultOn />
         </CardBody>
       </Card>
 

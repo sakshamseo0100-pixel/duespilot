@@ -22,6 +22,7 @@ import { db } from "@/db";
 import { organizations, invoices, customers, reminderLogs, payments } from "@/db/schema";
 import { and, eq, inArray, gte } from "drizzle-orm";
 import { sendEmail, emailConfigured } from "@/lib/email";
+import { ensurePortalToken, portalUrl } from "@/lib/portal";
 
 type Milestone = { type: "UPCOMING" | "OVERDUE"; daysOffset: number };
 
@@ -182,6 +183,7 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
         dueDate: due,
         type: milestone.type,
         daysOffset: milestone.daysOffset,
+        portalUrl: portalUrl(await ensurePortalToken(inv.customerId)),
       });
 
       const sendResult = emailConfigured()
@@ -215,6 +217,7 @@ export function buildReminderEmail(p: {
   dueDate: Date;
   type: "UPCOMING" | "OVERDUE";
   daysOffset: number;
+  portalUrl?: string;
 }): string {
   const amountStr = new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -240,6 +243,7 @@ export function buildReminderEmail(p: {
         <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Amount</td><td>${amountStr}</td></tr>
         <tr><td style="padding: 4px 12px 4px 0; color: #52627a;">Due date</td><td>${dueDateStr}</td></tr>
       </table>
+      ${p.portalUrl ? `<p><a href="${p.portalUrl}" style="display: inline-block; background: #1d4ed8; color: #fff; text-decoration: none; padding: 9px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;">View your full statement</a><br/><span style="font-size: 12px; color: #52627a;">See every open invoice and let us know once you've paid — no login needed.</span></p>` : ""}
       <p style="color: #52627a;">If you have already made this payment, please disregard this message. For any questions, reply to this email or contact ${esc(p.orgName)} directly.</p>
       <p style="margin-top: 16px;">Regards,<br/>${esc(p.orgName)}</p>
     </div>
