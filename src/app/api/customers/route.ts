@@ -4,6 +4,7 @@ import { customers } from "@/db/schema";
 import { and, eq, sql, ilike, or } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
+import { listFieldDefs, saveValues, missingRequired, loadValuesFor } from "@/lib/custom-fields";
 import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
 import { assertWithinLimit } from "@/lib/subscription";
 
@@ -90,7 +91,15 @@ export async function GET(req: NextRequest) {
       return { ...r, riskScore: risk.score, riskTier: risk.tier, riskBreakdown: risk.breakdown, riskFactors: risk.factors };
     });
 
-    return NextResponse.json(withRisk);
+    // Attach custom field values so the list can filter and show them
+    // without a second round trip per row.
+    const defs = await listFieldDefs(user.organizationId, "CUSTOMER");
+    if (!defs.length) return NextResponse.json(withRisk);
+
+    const values = await loadValuesFor(user.organizationId, withRisk.map((r) => r.id), defs);
+    return NextResponse.json(
+      withRisk.map((r) => ({ ...r, customFields: values.get(r.id) ?? {} }))
+    );
   } catch (err) {
     return errorResponse(err);
   }
@@ -173,6 +182,25 @@ export async function POST(req: NextRequest) {
         notes: body.notes ? String(body.notes) : null,
       })
       .returning();
+
+    // Custom field values, if this org has any defined. Validated against
+    // the field definitions, never trusted from the client.
+    const defs = await listFieldDefs(user.organizationId, "CUSTOMER");
+    if (defs.length) {
+      const incoming = (body.customFields ?? {}) as Record<string, unknown>;
+      const missing = missingRequired(defs, incoming);
+      if (Object.keys(missing).length) {
+        // The customer row is already in, so roll it back rather than
+        // leaving a half-created record behind a validation error.
+        await db.delete(customers).where(eq(customers.id, created.id));
+        throw new ValidationError("Please fix the highlighted fields.", missing);
+      }
+      const saved = await saveValues(user.organizationId, created.id, defs, incoming);
+      if (!saved.ok) {
+        await db.delete(customers).where(eq(customers.id, created.id));
+        throw new ValidationError("Please fix the highlighted fields.", saved.errors);
+      }
+    }
 
     await audit({
       organizationId: user.organizationId,

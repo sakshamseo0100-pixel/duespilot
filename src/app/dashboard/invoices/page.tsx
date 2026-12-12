@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Search, Download, Plus, Eye, Wallet, Ban, Upload, Loader2, Image as ImageIcon, Trash2, Paperclip } from "lucide-react";
@@ -11,6 +11,9 @@ import { Modal } from "@/components/ui/Modal";
 import { formatINR, formatDate } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv";
 import { api, ApiError, type InvoiceRow, type CustomerRow, type InvoiceAttachment } from "@/lib/api-client";
+import { FilterBar } from "@/components/dashboard/FilterBar";
+import { CustomFieldInputs, useCustomFields } from "@/components/dashboard/CustomFieldInputs";
+import { applyRules, buildFilterableFields, type FilterRule, type FilterableField } from "@/lib/filters";
 import { LimitReachedModal, isLimitOrAiError } from "@/components/dashboard/LimitReachedModal";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { FeatureTip } from "@/components/dashboard/onboarding/FeatureTip";
@@ -54,6 +57,38 @@ export default function InvoicesPage() {
   const [payInvoice, setPayInvoice] = useState<InvoiceRow | null>(null);
   const [cancelInvoice, setCancelInvoice] = useState<InvoiceRow | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [rules, setRules] = useState<FilterRule[]>([]);
+  const { defs: customDefs } = useCustomFields("INVOICE");
+  const [planAllowsViews, setPlanAllowsViews] = useState(false);
+
+  useEffect(() => {
+    api
+      .get<{ canManage: boolean }>("/api/custom-fields?entity=INVOICE")
+      .then((r) => setPlanAllowsViews(r.canManage))
+      .catch(() => setPlanAllowsViews(false));
+  }, []);
+
+  const filterFields: FilterableField[] = useMemo(
+    () =>
+      buildFilterableFields(
+        [
+          { id: "customerName", label: "Customer", type: "TEXT", get: (r) => r.customerName },
+          { id: "amount", label: "Amount", type: "NUMBER", get: (r) => r.amount },
+          { id: "outstanding", label: "Outstanding", type: "NUMBER", get: (r) => r.outstanding },
+          { id: "dueDate", label: "Due date", type: "DATE", get: (r) => r.dueDate },
+          { id: "invoiceDate", label: "Invoice date", type: "DATE", get: (r) => r.invoiceDate },
+        ],
+        customDefs
+      ),
+    [customDefs]
+  );
+
+  // Client-side, like the status filter already is — so a saved view works
+  // across built-in and custom fields without a bespoke query per type.
+  const visibleRows = useMemo(
+    () => applyRules(rows as unknown as Record<string, unknown>[], rules, filterFields) as unknown as InvoiceRow[],
+    [rows, rules, filterFields]
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,7 +128,7 @@ export default function InvoicesPage() {
   function exportCsv() {
     downloadCsv(
       "duespilot-invoices.csv",
-      rows.map((r) => ({
+      visibleRows.map((r) => ({
         "Invoice Number": r.invoiceNumber,
         Customer: r.customerName,
         "Invoice Date": r.invoiceDate.slice(0, 10),
@@ -154,6 +189,18 @@ export default function InvoicesPage() {
         <Card className="border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</Card>
       )}
 
+      <Card className="mb-4 p-4">
+        <FilterBar
+          entity="INVOICE"
+          fields={filterFields}
+          rules={rules}
+          onChange={setRules}
+          resultCount={visibleRows.length}
+          totalCount={rows.length}
+          canSave={planAllowsViews}
+        />
+      </Card>
+
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-sm">
           <thead>
@@ -180,7 +227,7 @@ export default function InvoicesPage() {
               </tr>
             )}
             {!loading &&
-              rows.map((r) => (
+              visibleRows.map((r) => (
                 <tr key={r.id} className="border-b border-border last:border-0 hover:bg-bg/40">
                   <td className="px-4 py-3 font-medium text-ink">
                     <span className="inline-flex items-center gap-1.5">
@@ -232,7 +279,7 @@ export default function InvoicesPage() {
                   </td>
                 </tr>
               ))}
-            {!loading && rows.length === 0 && (
+            {!loading && visibleRows.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-sm text-ink-soft">
                   No invoices match your filters.
@@ -576,6 +623,8 @@ function AddInvoiceModal({
   const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().slice(0, 10));
   const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
   const [image, setImage] = useState<File | null>(null);
+  const { defs: invCustomDefs } = useCustomFields("INVOICE");
+  const [invCustomValues, setInvCustomValues] = useState<Record<string, string>>({});
   const [imageError, setImageError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -609,6 +658,7 @@ function AddInvoiceModal({
         amount: Number(amount),
         invoiceDate,
         dueDate,
+        customFields: invCustomValues,
       });
       if (image) {
         const form = new FormData();
@@ -738,6 +788,13 @@ function AddInvoiceModal({
           {imageError && <p className="mt-1 text-xs text-error">{imageError}</p>}
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <CustomFieldInputs
+          defs={invCustomDefs}
+          values={invCustomValues}
+          errors={fieldErrors}
+          onChange={(k, v) => setInvCustomValues((p) => ({ ...p, [k]: v }))}
+        />
+
         <Button type="submit" className="w-full" disabled={submitting}>
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add Invoice"}
         </Button>

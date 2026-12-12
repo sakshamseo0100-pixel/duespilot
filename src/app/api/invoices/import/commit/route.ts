@@ -4,6 +4,7 @@ import { invoices, customers } from "@/db/schema";
 import { and, eq, ilike, sql } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, audit } from "@/lib/api-helpers";
+import { listFieldDefs, saveValues } from "@/lib/custom-fields";
 import { getOrgSubscription } from "@/lib/subscription";
 
 type ImportRow = {
@@ -15,6 +16,8 @@ type ImportRow = {
   dueDate?: string;
   amount?: string | number;
   notes?: string;
+  /** Values for this org's own fields, keyed by field key. */
+  customFields?: Record<string, unknown>;
 };
 
 type RowResult = {
@@ -63,6 +66,9 @@ export async function POST(req: NextRequest) {
     let customerCount = sub.usage.customers;
     let invoiceCount = sub.usage.activeInvoices;
     const { customerLimit, invoiceLimit } = sub.limits;
+
+    // Loaded once for the whole file rather than per row.
+    const customDefs = await listFieldDefs(user.organizationId, "INVOICE");
 
     for (const row of rows) {
       const rowNumber = row.rowNumber;
@@ -186,7 +192,7 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      await db.insert(invoices).values({
+      const insertedInvoice = await db.insert(invoices).values({
         organizationId: user.organizationId,
         customerId,
         invoiceNumber,
@@ -195,8 +201,27 @@ export async function POST(req: NextRequest) {
         amount,
         notes: row.notes ? String(row.notes) : null,
         status: dueDate!.getTime() < Date.now() ? "OVERDUE" : "UNPAID",
-      });
+      }).returning({ id: invoices.id });
       invoiceCount += 1;
+
+      // Custom field values from the mapped columns. A bad value fails only
+      // its own row, with the reason, rather than the whole file — the point
+      // of a per-row result list.
+      if (customDefs.length && row.customFields) {
+        const saved = await saveValues(user.organizationId, insertedInvoice[0].id, customDefs, row.customFields);
+        if (!saved.ok) {
+          results.push({
+            rowNumber,
+            status: "skipped",
+            error: Object.values(saved.errors).join(" "),
+          });
+          // The invoice row itself is already in and valid; the custom
+          // values simply did not stick. Say so rather than pretending the
+          // import failed outright.
+          seenInBatch.add(batchKey);
+          continue;
+        }
+      }
 
       seenInBatch.add(batchKey);
       results.push({ rowNumber, status: "imported", invoiceNumber });

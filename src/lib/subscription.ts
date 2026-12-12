@@ -244,17 +244,21 @@ export async function getOrgSubscription(organizationId: string): Promise<OrgSub
 // Reports page's advanced-analytics section). Checks the purchased plan's
 // own feature access first (nothing here downgrades what a plan already
 // includes), then any active Super Admin grant.
+// Features that Growth and Custom include outright, rather than only
+// through a per-org entitlement override.
+const GROWTH_AND_ABOVE: FeatureKey[] = ["ADVANCED_ANALYTICS", "CUSTOM_FIELDS"];
+
 export async function hasFeature(organizationId: string, feature: FeatureKey): Promise<boolean> {
-  if (feature === "ADVANCED_ANALYTICS") {
+  if (GROWTH_AND_ABOVE.includes(feature)) {
     const sub = await getOrgSubscription(organizationId);
-    // Growth and Custom both include "Advanced analytics" per the plan
-    // catalog's own feature list.
+    // Growth and Custom both include these per the plan catalog's own
+    // feature list.
     if (sub.planKey === "GROWTH" || sub.planKey === "CUSTOM") return true;
   }
   const override = await getActiveEntitlement(organizationId);
   if (!override) return false;
   if (override.grantedPlanEquivalent === "GROWTH" || override.grantedPlanEquivalent === "CUSTOM") {
-    if (feature === "ADVANCED_ANALYTICS") return true;
+    if (GROWTH_AND_ABOVE.includes(feature)) return true;
   }
   return ((override.featureKeys ?? []) as FeatureKey[]).includes(feature);
 }

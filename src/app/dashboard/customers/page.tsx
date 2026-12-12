@@ -9,6 +9,9 @@ import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { formatINR } from "@/lib/utils";
 import { RiskScorePopover } from "@/components/dashboard/RiskScoreExplain";
+import { CustomFieldInputs, useCustomFields } from "@/components/dashboard/CustomFieldInputs";
+import { FilterBar } from "@/components/dashboard/FilterBar";
+import { applyRules, buildFilterableFields, type FilterRule, type FilterableField } from "@/lib/filters";
 import { api, ApiError, type CustomerRow, type RiskTier } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { LimitReachedModal, isLimitOrAiError } from "@/components/dashboard/LimitReachedModal";
@@ -29,6 +32,16 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [rules, setRules] = useState<FilterRule[]>([]);
+  const { defs: customDefs } = useCustomFields("CUSTOMER");
+  const [planAllowsViews, setPlanAllowsViews] = useState(false);
+
+  useEffect(() => {
+    api
+      .get<{ canManage: boolean }>("/api/custom-fields?entity=CUSTOMER")
+      .then((r) => setPlanAllowsViews(r.canManage))
+      .catch(() => setPlanAllowsViews(false));
+  }, []);
 
   function load() {
     setLoading(true);
@@ -44,7 +57,32 @@ export default function CustomersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
-  const rows = useMemo(() => [...customers].sort((a, b) => b.totalOutstanding - a.totalOutstanding), [customers]);
+  // Built-in columns people actually filter customers by, alongside
+  // whatever custom fields this organization has defined.
+  const filterFields: FilterableField[] = useMemo(
+    () =>
+      buildFilterableFields(
+        [
+          { id: "city", label: "City", type: "TEXT", get: (r) => r.city },
+          { id: "riskTier", label: "Risk", type: "SELECT", options: ["LOW", "MEDIUM", "HIGH"], get: (r) => r.riskTier },
+          { id: "totalOutstanding", label: "Outstanding", type: "NUMBER", get: (r) => r.totalOutstanding },
+          { id: "totalOverdue", label: "Overdue", type: "NUMBER", get: (r) => r.totalOverdue },
+          { id: "paymentTermsDays", label: "Payment terms (days)", type: "NUMBER", get: (r) => r.paymentTermsDays },
+          { id: "creditLimit", label: "Credit limit", type: "NUMBER", get: (r) => r.creditLimit },
+        ],
+        customDefs
+      ),
+    [customDefs]
+  );
+
+  const rows = useMemo(() => {
+    const filtered = applyRules(
+      customers as unknown as Record<string, unknown>[],
+      rules,
+      filterFields
+    ) as unknown as CustomerRow[];
+    return [...filtered].sort((a, b) => b.totalOutstanding - a.totalOutstanding);
+  }, [customers, rules, filterFields]);
 
   return (
     <div className="space-y-4">
@@ -65,6 +103,18 @@ export default function CustomersPage() {
             </Button>
           </FeatureTip>
         )}
+      </Card>
+
+      <Card className="p-4">
+        <FilterBar
+          entity="CUSTOMER"
+          fields={filterFields}
+          rules={rules}
+          onChange={setRules}
+          resultCount={rows.length}
+          totalCount={customers.length}
+          canSave={planAllowsViews}
+        />
       </Card>
 
       <Card className="overflow-x-auto">
@@ -135,6 +185,8 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [limitError, setLimitError] = useState<ApiError | null>(null);
+  const { defs: customDefs } = useCustomFields("CUSTOMER");
+  const [customValues, setCustomValues] = useState<Record<string, string>>({});
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -149,8 +201,10 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
         city: city || undefined,
         paymentTermsDays: Number(paymentTermsDays) || 30,
         creditLimit: creditLimit ? Number(creditLimit) : undefined,
+        customFields: customValues,
       });
       setBusinessName(""); setContactPerson(""); setPhone(""); setEmail(""); setGstin(""); setCity(""); setCreditLimit("");
+      setCustomValues({});
       onClose();
       onDone();
     } catch (err) {
@@ -220,6 +274,13 @@ function AddCustomerModal({ open, onClose, onDone }: { open: boolean; onClose: (
             className="mt-1.5 w-full rounded-lg border border-border bg-surface text-ink px-3.5 py-2.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20" />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <CustomFieldInputs
+          defs={customDefs}
+          values={customValues}
+          errors={fieldErrors}
+          onChange={(k, v) => setCustomValues((p) => ({ ...p, [k]: v }))}
+        />
+
         <Button type="submit" className="w-full" disabled={submitting}>
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add Customer"}
         </Button>

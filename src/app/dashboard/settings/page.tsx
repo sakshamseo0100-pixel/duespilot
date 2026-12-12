@@ -152,6 +152,22 @@ export default function SettingsPage() {
 
       <Card>
         <CardHeader className="flex items-center justify-between">
+          <h2 className="font-semibold text-ink">Custom Fields</h2>
+          <Link href="/dashboard/settings/custom-fields" className="text-xs font-medium text-blue hover:underline">
+            Manage fields &rarr;
+          </Link>
+        </CardHeader>
+        <CardBody>
+          <p className="text-sm text-ink-soft">
+            Track your own fields on customers and invoices — a sales route, a dealer category, a PO number.
+            They appear on the forms, in filters and saved views, and as mappable columns when you import a
+            spreadsheet. Growth plan and above.
+          </p>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex items-center justify-between">
           <h2 className="font-semibold text-ink">Reminder Preferences</h2>
           <Link href="/dashboard/reminders" className="text-xs font-medium text-blue hover:underline">
             Manage schedule &amp; activity &rarr;

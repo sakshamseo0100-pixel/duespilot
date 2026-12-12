@@ -4,6 +4,7 @@ import { invoices, customers } from "@/db/schema";
 import { and, eq, sql, desc, asc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
+import { listFieldDefs, saveValues, missingRequired, loadValuesFor } from "@/lib/custom-fields";
 import { computeEffectiveStatus, outstandingOf, type EffectiveStatus } from "@/lib/invoices";
 import { assertWithinLimit } from "@/lib/subscription";
 
@@ -92,7 +93,10 @@ export async function GET(req: NextRequest) {
       result = result.filter((r) => r.status === "OVERDUE");
     }
 
-    return NextResponse.json(result);
+    const listDefs = await listFieldDefs(user.organizationId, "INVOICE");
+    if (!listDefs.length) return NextResponse.json(result);
+    const values = await loadValuesFor(user.organizationId, result.map((r) => r.id), listDefs);
+    return NextResponse.json(result.map((r) => ({ ...r, customFields: values.get(r.id) ?? {} })));
   } catch (err) {
     return errorResponse(err);
   }
@@ -176,6 +180,21 @@ export async function POST(req: NextRequest) {
         status: dueDate!.getTime() < Date.now() ? "OVERDUE" : "UNPAID",
       })
       .returning();
+
+    const defs = await listFieldDefs(user.organizationId, "INVOICE");
+    if (defs.length) {
+      const incoming = (body.customFields ?? {}) as Record<string, unknown>;
+      const missing = missingRequired(defs, incoming);
+      if (Object.keys(missing).length) {
+        await db.delete(invoices).where(eq(invoices.id, created.id));
+        throw new ValidationError("Please fix the highlighted fields.", missing);
+      }
+      const saved = await saveValues(user.organizationId, created.id, defs, incoming);
+      if (!saved.ok) {
+        await db.delete(invoices).where(eq(invoices.id, created.id));
+        throw new ValidationError("Please fix the highlighted fields.", saved.errors);
+      }
+    }
 
     await audit({
       organizationId: user.organizationId,

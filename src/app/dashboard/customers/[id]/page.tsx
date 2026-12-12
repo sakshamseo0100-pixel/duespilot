@@ -17,6 +17,7 @@ import { RecordPaymentModal } from "@/components/dashboard/customer/RecordPaymen
 import { EditCustomerModal } from "@/components/dashboard/customer/EditCustomerModal";
 import { FeatureTip } from "@/components/dashboard/onboarding/FeatureTip";
 import { formatINR, formatDate } from "@/lib/utils";
+import { CustomFieldList, useCustomFields } from "@/components/dashboard/CustomFieldInputs";
 import { RiskScoreExplain } from "@/components/dashboard/RiskScoreExplain";
 import { api, ApiError, type RiskTier, type RiskBreakdown, type RiskFactor, type ReminderSettings, type CustomerNoteRow } from "@/lib/api-client";
 import { buildCustomerTimeline } from "@/lib/customer-timeline";
@@ -66,6 +67,7 @@ type CustomerDetail = {
   riskTier: RiskTier;
   riskBreakdown: RiskBreakdown;
   riskFactors: RiskFactor[];
+  customFields?: Record<string, string | null>;
 };
 
 const TABS = ["Overview", "Activities", "Invoices", "Payments", "Follow-ups", "Disputes"] as const;
@@ -78,6 +80,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
   const canAct = CAN_ACT.includes(session.role);
 
   const [customer, setCustomer] = useState<CustomerDetail | null>(null);
+  const { defs: customDefs } = useCustomFields("CUSTOMER");
   const [notes, setNotes] = useState<CustomerNoteRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -424,6 +427,15 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
               {customer.notes && <p className="mt-2 rounded-lg bg-bg px-3 py-2 text-xs text-ink-soft">{customer.notes}</p>}
             </CardBody>
           </Card>
+
+          {customDefs.length > 0 && (
+            <Card>
+              <CardHeader><h3 className="font-semibold text-ink">Your fields</h3></CardHeader>
+              <CardBody>
+                <CustomFieldList defs={customDefs} values={customer.customFields ?? {}} />
+              </CardBody>
+            </Card>
+          )}
 
           <Card>
             <CardHeader><h3 className="font-semibold text-ink">Account Health</h3></CardHeader>

@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { api, ApiError } from "@/lib/api-client";
 import { parseTallyXml, type TallyParseResult } from "@/lib/tally-xml";
+import { useCustomFields } from "@/components/dashboard/CustomFieldInputs";
 
 // The fields DuesPilot needs. Matches the sample template's columns.
 const TARGET_FIELDS = [
@@ -61,6 +62,10 @@ export default function ImportInvoicesPage() {
   const [importing, setImporting] = useState(false);
   const [summary, setSummary] = useState<{ totalRows: number; imported: number; skipped: number; results: ImportRowResult[] } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const { defs: customDefs } = useCustomFields("INVOICE");
+  // Custom fields are mapped by key, kept separate from the built-in
+  // mapping so a field added later cannot collide with a core column name.
+  const [customMapping, setCustomMapping] = useState<Record<string, string | null>>({});
 
   function onFile(file: File) {
     setParseError(null);
@@ -122,6 +127,18 @@ export default function ImportInvoicesPage() {
         setHeaders(hdrs);
         setRawRows(json);
         setMapping(guessMapping(hdrs));
+        // Offer a best guess for custom fields too, by matching the header
+        // against the field's own label.
+        const normalize = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+        setCustomMapping(
+          Object.fromEntries(
+            customDefs.map((d) => {
+              const target = normalize(d.label);
+              const hit = hdrs.find((h) => normalize(h) === target);
+              return [d.key, hit ?? null];
+            })
+          )
+        );
         setStep("map");
       } catch {
         setParseError("Could not read this file. Please upload a .csv or .xlsx file exported from Excel.");
@@ -144,6 +161,12 @@ export default function ImportInvoicesPage() {
       dueDate: parseDate(get("dueDate")),
       amount: get("amount"),
       notes: String(get("notes") ?? "").trim(),
+      customFields: Object.fromEntries(
+        customDefs.flatMap((d) => {
+          const col = customMapping[d.key];
+          return col ? ([[d.key, row[col] ?? ""]] as [string, unknown][]) : [];
+        })
+      ),
     };
   });
 
@@ -242,6 +265,32 @@ export default function ImportInvoicesPage() {
                   </select>
                 </div>
               ))}
+
+              {customDefs.length > 0 && (
+                <>
+                  <p className="pt-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">Your fields</p>
+                  {customDefs.map((d) => (
+                    <div key={d.key} className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
+                      <span className="text-sm font-medium text-ink">
+                        {d.label} {d.required && <span className="text-error">*</span>}
+                        <span className="ml-1 text-xs font-normal text-ink-soft">
+                          ({d.type === "SELECT" ? d.options.join(" / ") : d.type.toLowerCase()})
+                        </span>
+                      </span>
+                      <select
+                        value={customMapping[d.key] ?? ""}
+                        onChange={(e) => setCustomMapping((m) => ({ ...m, [d.key]: e.target.value || null }))}
+                        className="w-56 rounded-lg border border-border bg-surface text-ink px-3 py-1.5 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                      >
+                        <option value="">— Not mapped —</option>
+                        {headers.map((h) => (
+                          <option key={h} value={h}>{h}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
             {!requiredMapped && (
               <p className="text-sm text-warning">Map all required fields (marked *) to continue.</p>

@@ -146,9 +146,16 @@ export type FeatureKey =
   | "ADVANCED_REPORTS"
   | "CUSTOMER_INTELLIGENCE"
   | "FOLLOWUP_AUTOMATION"
-  | "ADVANCED_INVOICE_MANAGEMENT";
+  | "ADVANCED_INVOICE_MANAGEMENT"
+  | "CUSTOM_FIELDS";
 
 export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: string; enforced: boolean }> = {
+  CUSTOM_FIELDS: {
+    label: "Custom fields & saved views",
+    description:
+      "Track your own fields on customers and invoices, filter on them, and save a filter set as a named view.",
+    enforced: true,
+  },
   ADVANCED_ANALYTICS: {
     label: "Advanced analytics",
     description: "Customer concentration & risk-distribution breakdown on the Reports page.",

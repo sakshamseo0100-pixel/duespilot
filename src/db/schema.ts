@@ -1080,3 +1080,117 @@ export const paymentAllocationsRelations = relations(
     }),
   })
 );
+
+// ---------------------------------------------------------------------------
+// Custom fields and saved views (Growth plan and above)
+// ---------------------------------------------------------------------------
+
+export const customFieldEntityEnum = pgEnum("custom_field_entity", ["CUSTOMER", "INVOICE"]);
+
+export const customFieldTypeEnum = pgEnum("custom_field_type", [
+  "TEXT",
+  "NUMBER",
+  "DATE",
+  "SELECT",
+  "BOOLEAN",
+]);
+
+// What an organization has decided to track beyond the built-in columns.
+//
+// Deliberately metadata only: adding a field never alters the customers or
+// invoices tables, so one org's fields cannot affect another's queries and
+// nothing here can break the core schema.
+export const customFieldDefinitions = pgTable(
+  "custom_field_definitions",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    entity: customFieldEntityEnum("entity").notNull(),
+    // Stable slug used by the API, imports and saved filters. Derived from
+    // the label once, then frozen: renaming the label must not orphan the
+    // values already stored against it or the views that filter on it.
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    type: customFieldTypeEnum("type").notNull().default("TEXT"),
+    // SELECT only: the allowed options, in display order, as JSON.
+    options: text("options"),
+    helpText: text("help_text"),
+    required: boolean("required").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    // Archived rather than deleted: the values stay readable and a saved
+    // view that filters on the field keeps meaning something.
+    archivedAt: timestamp("archived_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("custom_field_defs_org_entity_idx").on(t.organizationId, t.entity),
+    uniqueIndex("custom_field_defs_org_entity_key_idx").on(t.organizationId, t.entity, t.key),
+  ]
+);
+
+// One stored value per field per record.
+//
+// Everything is kept as text and cast on read. A per-type column set would
+// be faster to sort on, but it also means a field whose type is corrected
+// later loses its data; keeping the raw text means a TEXT field changed to
+// NUMBER can still show what was typed.
+export const customFieldValues = pgTable(
+  "custom_field_values",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    fieldId: text("field_id")
+      .notNull()
+      .references(() => customFieldDefinitions.id, { onDelete: "cascade" }),
+    // The customer or invoice this value belongs to. Not a foreign key
+    // because it points at one of two tables depending on the field's
+    // entity; deletes are handled explicitly where records are removed.
+    recordId: text("record_id").notNull(),
+    value: text("value"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("custom_field_values_field_record_idx").on(t.fieldId, t.recordId),
+    index("custom_field_values_org_record_idx").on(t.organizationId, t.recordId),
+  ]
+);
+
+// A named, reloadable set of filters on the customers or invoices list.
+//
+// userId null means the view is shared with the whole organization; set, it
+// belongs to that person alone. Filters are stored as JSON so a view keeps
+// working when new filterable fields are added.
+export const savedViews = pgTable(
+  "saved_views",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    entity: customFieldEntityEnum("entity").notNull(),
+    name: text("name").notNull(),
+    filters: text("filters").notNull(),
+    sortKey: text("sort_key"),
+    sortDir: text("sort_dir"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("saved_views_org_entity_idx").on(t.organizationId, t.entity)]
+);
+
+export const customFieldDefinitionsRelations = relations(customFieldDefinitions, ({ many }) => ({
+  values: many(customFieldValues),
+}));
+
+export const customFieldValuesRelations = relations(customFieldValues, ({ one }) => ({
+  field: one(customFieldDefinitions, {
+    fields: [customFieldValues.fieldId],
+    references: [customFieldDefinitions.id],
+  }),
+}));

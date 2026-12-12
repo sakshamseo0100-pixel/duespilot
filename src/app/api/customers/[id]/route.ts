@@ -4,6 +4,7 @@ import { customers, invoices, payments, followUps, disputes, users } from "@/db/
 import { and, eq, desc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
+import { listFieldDefs, saveValues, loadValuesFor } from "@/lib/custom-fields";
 import { computeEffectiveStatus, outstandingOf, type EffectiveStatus } from "@/lib/invoices";
 import { sql } from "drizzle-orm";
 import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
@@ -130,6 +131,11 @@ export async function GET(
       }
     );
 
+    const defs = await listFieldDefs(user.organizationId, "CUSTOMER");
+    const customFieldValues = defs.length
+      ? (await loadValuesFor(user.organizationId, [customer.id], defs)).get(customer.id) ?? {}
+      : {};
+
     return NextResponse.json({
       ...customer,
       invoices: invoiceList,
@@ -147,6 +153,7 @@ export async function GET(
       riskTier: risk.tier,
       riskBreakdown: risk.breakdown,
       riskFactors: risk.factors,
+      customFields: customFieldValues,
     });
   } catch (err) {
     return errorResponse(err);
@@ -206,6 +213,21 @@ export async function PATCH(
 
     if (Object.keys(fields).length > 0) {
       throw new ValidationError("Please fix the highlighted fields.", fields);
+    }
+
+    // Custom field values. Only keys actually sent are touched, so a form
+    // that predates a newly added field cannot blank it.
+    if (body.customFields && typeof body.customFields === "object") {
+      const defs = await listFieldDefs(user.organizationId, "CUSTOMER");
+      if (defs.length) {
+        const saved = await saveValues(
+          user.organizationId,
+          id,
+          defs,
+          body.customFields as Record<string, unknown>
+        );
+        if (!saved.ok) throw new ValidationError("Please fix the highlighted fields.", saved.errors);
+      }
     }
 
     const [updated] = await db

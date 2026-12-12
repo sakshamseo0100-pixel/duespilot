@@ -4,6 +4,7 @@ import { invoices, customers, paymentAllocations, payments, invoiceAttachments }
 import { and, eq, sql } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
+import { listFieldDefs, saveValues } from "@/lib/custom-fields";
 import { computeEffectiveStatus, outstandingOf, type EffectiveStatus } from "@/lib/invoices";
 
 async function loadInvoice(id: string, organizationId: string) {
@@ -184,6 +185,14 @@ export async function PATCH(
       .set({ ...updates, updatedAt: new Date() })
       .where(eq(invoices.id, id))
       .returning();
+
+    if (body.customFields && typeof body.customFields === "object") {
+      const defs = await listFieldDefs(user.organizationId, "INVOICE");
+      if (defs.length) {
+        const saved = await saveValues(user.organizationId, id, defs, body.customFields as Record<string, unknown>);
+        if (!saved.ok) throw new ValidationError("Please fix the highlighted fields.", saved.errors);
+      }
+    }
 
     await audit({
       organizationId: user.organizationId,

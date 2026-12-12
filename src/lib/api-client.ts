@@ -102,6 +102,8 @@ export type RiskFactor = {
   clean: boolean;
 };
 
+export type CustomFieldValues = Record<string, string | null>;
+
 export type CustomerRow = {
   id: string;
   code: string;
