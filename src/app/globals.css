@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Dashboard appearance toggles a .dark class on a wrapper (see ThemeProvider),
+   not prefers-color-scheme — point Tailwind's dark: variant at that class. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --color-navy: #10243a;
   --color-navy-dark: #0a1826;
@@ -139,3 +143,18 @@ button:disabled,
   animation: dropdown-in 0.16s ease-out both;
   transform-origin: top center;
 }
+
+/* Dark-mode overrides for the handful of fixed Tailwind tints the dashboard
+   uses for alert/error/success boxes (bg-red-50 etc). Those are light-only
+   colours; under .dark they become translucent tints of the same hue so the
+   text on them stays readable. Unlayered on purpose so they win over
+   Tailwind's utility layer without touching every call site. */
+.dark .bg-red-50 { background-color: rgb(248 113 113 / 0.12); }
+.dark .bg-amber-50 { background-color: rgb(245 158 11 / 0.12); }
+.dark .bg-green-50 { background-color: rgb(34 197 94 / 0.12); }
+.dark .bg-blue-50 { background-color: rgb(96 165 250 / 0.12); }
+.dark .border-red-100, .dark .border-red-200 { border-color: rgb(248 113 113 / 0.35); }
+.dark .border-amber-100, .dark .border-amber-200 { border-color: rgb(245 158 11 / 0.35); }
+.dark .text-red-700, .dark .text-red-600 { color: #fca5a5; }
+.dark .text-green-700 { color: #86efac; }
+.dark .text-amber-700 { color: #fcd34d; }

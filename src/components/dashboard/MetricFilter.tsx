@@ -55,7 +55,7 @@ export function MetricFilter({
             onClick={() => toggle(m.key)}
             className={
               active
-                ? "flex items-center gap-1.5 rounded-full border border-blue bg-blue/10 px-3 py-1.5 text-xs font-medium text-blue"
+                ? "flex items-center gap-1.5 rounded-full border border-blue bg-blue/10 px-3 py-1.5 text-xs font-medium text-blue dark:border-blue-400 dark:bg-blue-400/15 dark:text-blue-300"
                 : "flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink-soft hover:border-blue/30 hover:text-ink"
             }
           >

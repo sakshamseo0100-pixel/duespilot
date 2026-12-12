@@ -13,6 +13,7 @@ import Link from "next/link";
 import { Lock } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { useChartTheme } from "@/components/dashboard/chart-theme";
 import { formatINR, formatDate } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv";
 import {
@@ -51,6 +52,7 @@ const AGEING_COLORS: Record<string, string> = {
 const RISK_COLORS: Record<string, string> = { LOW: "#16a34a", MEDIUM: "#d97706", HIGH: "#dc2626" };
 
 export default function ReportsPage() {
+  const ct = useChartTheme();
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [followUps, setFollowUps] = useState<FollowUpRow[]>([]);
@@ -336,11 +338,11 @@ export default function ReportsPage() {
                     <ResponsiveContainer width="100%" height={220}>
                       {chartType === "line" ? (
                         <LineChart data={bucketActivity(activity.daily)}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                          <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
-                          <YAxis fontSize={11} allowDecimals={false} />
-                          <Tooltip />
-                          <Legend />
+                          <CartesianGrid stroke={ct.grid} strokeDasharray="3 3" vertical={false} />
+                          <XAxis stroke={ct.axis} dataKey="label" fontSize={11} interval="preserveStartEnd" />
+                          <YAxis stroke={ct.axis} fontSize={11} allowDecimals={false} />
+                          <Tooltip {...ct.tooltip} />
+                          <Legend wrapperStyle={ct.legend} />
                           {metrics.has("newCustomers") && (
                             <Line type="monotone" dataKey="newCustomers" name="New Customers" stroke="#2563eb" strokeWidth={2} dot={false} />
                           )}
@@ -356,11 +358,11 @@ export default function ReportsPage() {
                         </LineChart>
                       ) : (
                         <BarChart data={bucketActivity(activity.daily)}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                          <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
-                          <YAxis fontSize={11} allowDecimals={false} />
-                          <Tooltip />
-                          <Legend />
+                          <CartesianGrid stroke={ct.grid} strokeDasharray="3 3" vertical={false} />
+                          <XAxis stroke={ct.axis} dataKey="label" fontSize={11} interval="preserveStartEnd" />
+                          <YAxis stroke={ct.axis} fontSize={11} allowDecimals={false} />
+                          <Tooltip {...ct.tooltip} />
+                          <Legend wrapperStyle={ct.legend} />
                           {metrics.has("newCustomers") && (
                             <Bar dataKey="newCustomers" name="New Customers" fill="#2563eb" radius={[3, 3, 0, 0]} />
                           )}
@@ -384,18 +386,18 @@ export default function ReportsPage() {
                     <ResponsiveContainer width="100%" height={220}>
                       {chartType === "line" ? (
                         <LineChart data={bucketActivity(activity.daily)}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                          <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
-                          <YAxis fontSize={11} tickFormatter={(v) => formatINR(v, { compact: true })} />
-                          <Tooltip formatter={(v) => formatINR(Number(v))} />
+                          <CartesianGrid stroke={ct.grid} strokeDasharray="3 3" vertical={false} />
+                          <XAxis stroke={ct.axis} dataKey="label" fontSize={11} interval="preserveStartEnd" />
+                          <YAxis stroke={ct.axis} fontSize={11} tickFormatter={(v) => formatINR(v, { compact: true })} />
+                          <Tooltip {...ct.tooltip} formatter={(v) => formatINR(Number(v))} />
                           <Line type="monotone" dataKey="paymentsReceivedAmount" name="Payments Received" stroke="#16a34a" strokeWidth={2} dot={false} />
                         </LineChart>
                       ) : (
                         <BarChart data={bucketActivity(activity.daily)}>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                          <XAxis dataKey="label" fontSize={11} interval="preserveStartEnd" />
-                          <YAxis fontSize={11} tickFormatter={(v) => formatINR(v, { compact: true })} />
-                          <Tooltip formatter={(v) => formatINR(Number(v))} />
+                          <CartesianGrid stroke={ct.grid} strokeDasharray="3 3" vertical={false} />
+                          <XAxis stroke={ct.axis} dataKey="label" fontSize={11} interval="preserveStartEnd" />
+                          <YAxis stroke={ct.axis} fontSize={11} tickFormatter={(v) => formatINR(v, { compact: true })} />
+                          <Tooltip {...ct.tooltip} formatter={(v) => formatINR(Number(v))} />
                           <Bar dataKey="paymentsReceivedAmount" name="Payments Received" fill="#16a34a" radius={[3, 3, 0, 0]} />
                         </BarChart>
                       )}
@@ -414,10 +416,10 @@ export default function ReportsPage() {
           <CardBody>
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={ageing}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                <YAxis tickFormatter={(v) => formatINR(v, { compact: true })} tick={{ fontSize: 11 }} width={60} />
-                <Tooltip formatter={(v) => formatINR(Number(v))} />
+                <CartesianGrid stroke={ct.grid} strokeDasharray="3 3" vertical={false} />
+                <XAxis stroke={ct.axis} dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis stroke={ct.axis} tickFormatter={(v) => formatINR(v, { compact: true })} tick={{ fontSize: 11 }} width={60} />
+                <Tooltip {...ct.tooltip} formatter={(v) => formatINR(Number(v))} />
                 <Bar dataKey="amount" radius={[6, 6, 0, 0]} isAnimationActive={false}>
                   {ageing.map((b) => (
                     <Cell key={b.label} fill={AGEING_COLORS[b.label] ?? "#94a3b8"} />
@@ -456,7 +458,7 @@ export default function ReportsPage() {
                       <Cell key={r.tier} fill={RISK_COLORS[r.tier]} />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip {...ct.tooltip} />
                 </PieChart>
               </ResponsiveContainer>
               <div className="flex-1 space-y-1.5">
@@ -518,8 +520,8 @@ export default function ReportsPage() {
                     <Cell key={entry.name} fill={STATUS_COLORS[entry.name] ?? "#94a3b8"} />
                   ))}
                 </Pie>
-                <Tooltip />
-                <Legend />
+                <Tooltip {...ct.tooltip} />
+                <Legend wrapperStyle={ct.legend} />
               </PieChart>
             </ResponsiveContainer>
           </CardBody>
