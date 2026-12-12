@@ -16,6 +16,7 @@ import {
   ListOrdered,
   Sparkles,
   LifeBuoy,
+  Plug,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/components/dashboard/SessionContext";
@@ -33,6 +34,7 @@ const nav = [
   { label: "Reconciliation", href: "/dashboard/reconciliation", icon: RefreshCcw, tour: "nav-reconciliation" },
   { label: "Disputes", href: "/dashboard/disputes", icon: ShieldAlert, tour: "nav-disputes" },
   { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, tour: "nav-reports" },
+  { label: "Integrations", href: "/dashboard/integrations", icon: Plug, tour: "nav-integrations" },
   { label: "Team & Users", href: "/dashboard/team", icon: UsersRound, tour: "nav-team" },
 ];
 
