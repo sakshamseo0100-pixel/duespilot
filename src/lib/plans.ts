@@ -96,11 +96,19 @@ export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
 export const CUSTOM_PLAN_DISPLAY = {
   key: "CUSTOM" as const,
   name: "Custom",
-  tagline: "For businesses needing higher volumes and custom workflows.",
+  tagline: "For 100+ customers. Published starting price — not a mystery quote.",
+  // Buyers above the Growth cap told us plainly that "custom plan, price not
+  // published" reads as "expensive" and stops them evaluating at all. So the
+  // tier now carries a real published starting price and the volume it
+  // covers; anything beyond that band is still quoted, but nobody has to
+  // book a call just to find out the starting number.
+  fromPriceMonthlyInr: 4999,
+  fromCustomerLimit: 300,
+  fromInvoiceLimit: 300,
   support: "Customised support arrangements",
   features: [
-    "Custom customer limits",
-    "Custom invoice limits",
+    "From 300 customers and 300 active invoices",
+    "Higher volumes quoted on the same published rate card",
     "All available platform features",
     "Custom AI usage allowance",
     "Multiple users and teams",

@@ -146,6 +146,7 @@ export async function GET(
       riskScore: risk.score,
       riskTier: risk.tier,
       riskBreakdown: risk.breakdown,
+      riskFactors: risk.factors,
     });
   } catch (err) {
     return errorResponse(err);

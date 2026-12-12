@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
             totalOutstanding: r.totalOutstanding,
             creditLimit: r.creditLimit,
           });
-      return { ...r, riskScore: risk.score, riskTier: risk.tier, riskBreakdown: risk.breakdown };
+      return { ...r, riskScore: risk.score, riskTier: risk.tier, riskBreakdown: risk.breakdown, riskFactors: risk.factors };
     });
 
     return NextResponse.json(withRisk);

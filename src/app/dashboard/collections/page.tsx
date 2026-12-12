@@ -7,6 +7,7 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatINR } from "@/lib/utils";
+import { RiskScorePopover } from "@/components/dashboard/RiskScoreExplain";
 import { api, ApiError, type WorklistRow, type RiskTier, type ReminderSettings } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
 
@@ -101,7 +102,10 @@ export default function CollectionsWorklistPage() {
                   <Link href={`/dashboard/customers/${w.customerId}`} className="font-medium text-blue hover:underline">
                     {w.businessName}
                   </Link>
-                  <Badge tone={RISK_TONE[w.riskTier]}>{w.riskTier} &middot; {w.riskScore}</Badge>
+                  <span className="inline-flex items-center gap-1">
+                    <Badge tone={RISK_TONE[w.riskTier]}>{w.riskTier} &middot; {w.riskScore}</Badge>
+                    <RiskScorePopover score={w.riskScore} tier={w.riskTier} factors={w.factors} customerName={w.businessName} />
+                  </span>
                 </div>
                 <p className="mt-0.5 text-xs text-ink-soft">{w.contactPerson}</p>
                 <div className="mt-1.5 flex flex-wrap gap-3 text-xs text-ink-soft">

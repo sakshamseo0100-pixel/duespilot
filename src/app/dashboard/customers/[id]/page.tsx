@@ -17,7 +17,8 @@ import { RecordPaymentModal } from "@/components/dashboard/customer/RecordPaymen
 import { EditCustomerModal } from "@/components/dashboard/customer/EditCustomerModal";
 import { FeatureTip } from "@/components/dashboard/onboarding/FeatureTip";
 import { formatINR, formatDate } from "@/lib/utils";
-import { api, ApiError, type RiskTier, type RiskBreakdown, type ReminderSettings, type CustomerNoteRow } from "@/lib/api-client";
+import { RiskScoreExplain } from "@/components/dashboard/RiskScoreExplain";
+import { api, ApiError, type RiskTier, type RiskBreakdown, type RiskFactor, type ReminderSettings, type CustomerNoteRow } from "@/lib/api-client";
 import { buildCustomerTimeline } from "@/lib/customer-timeline";
 import { useSession } from "@/components/dashboard/SessionContext";
 
@@ -26,7 +27,6 @@ const RISK_TONE: Record<RiskTier, "success" | "warning" | "error"> = {
   MEDIUM: "warning",
   HIGH: "error",
 };
-const RISK_BAR_COLOR: Record<RiskTier, string> = { LOW: "#16a34a", MEDIUM: "#d97706", HIGH: "#dc2626" };
 const CAN_MANAGE = ["OWNER", "ADMIN", "FINANCE_MANAGER"];
 const CAN_ACT = ["OWNER", "ADMIN", "FINANCE_MANAGER", "ACCOUNTS_EXECUTIVE"];
 const DISPUTE_TONE: Record<string, "error" | "warning" | "blue" | "success" | "neutral"> = {
@@ -65,6 +65,7 @@ type CustomerDetail = {
   riskScore: number;
   riskTier: RiskTier;
   riskBreakdown: RiskBreakdown;
+  riskFactors: RiskFactor[];
 };
 
 const TABS = ["Overview", "Activities", "Invoices", "Payments", "Follow-ups", "Disputes"] as const;
@@ -427,21 +428,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
           <Card>
             <CardHeader><h3 className="font-semibold text-ink">Account Health</h3></CardHeader>
             <CardBody className="space-y-3">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-bg">
-                <div
-                  className="h-full rounded-full"
-                  style={{ width: `${customer.riskScore}%`, backgroundColor: RISK_BAR_COLOR[customer.riskTier] }}
-                />
-              </div>
-              <dl className="grid grid-cols-2 gap-2 text-xs">
-                <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Paid late ratio</dt><dd className="font-medium text-ink">{Math.round(customer.riskBreakdown.paidLateRatio * 100)}%</dd></div>
-                <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Avg days overdue</dt><dd className="font-medium text-ink">{customer.riskBreakdown.avgDaysOverdue}</dd></div>
-                <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Overdue invoices</dt><dd className="font-medium text-ink">{customer.riskBreakdown.overdueInvoiceCount}</dd></div>
-                <div className="flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Broken promises</dt><dd className="font-medium text-ink">{customer.riskBreakdown.brokenPromiseCount}</dd></div>
-                {customer.riskBreakdown.creditUtilization !== null && (
-                  <div className="col-span-2 flex justify-between border-b border-border py-1"><dt className="text-ink-soft">Credit utilization</dt><dd className="font-medium text-ink">{Math.round(customer.riskBreakdown.creditUtilization * 100)}%</dd></div>
-                )}
-              </dl>
+              <RiskScoreExplain score={customer.riskScore} tier={customer.riskTier} factors={customer.riskFactors} />
               {canAct && (
                 <div className="pt-1">
                   <Button

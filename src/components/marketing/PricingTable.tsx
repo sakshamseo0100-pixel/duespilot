@@ -13,9 +13,10 @@ const CARDS = [
     key: "CUSTOM" as const,
     name: CUSTOM_PLAN_DISPLAY.name,
     tagline: CUSTOM_PLAN_DISPLAY.tagline,
-    priceMonthlyInr: null as number | null,
+    priceMonthlyInr: CUSTOM_PLAN_DISPLAY.fromPriceMonthlyInr as number | null,
+    pricePrefix: "From ",
     support: CUSTOM_PLAN_DISPLAY.support,
-    cta: "Contact Sales",
+    cta: "Talk to us",
     href: "/contact",
     highlighted: false,
   },
@@ -30,7 +31,7 @@ const ROWS: { label: string; values: [CellValue, CellValue, CellValue, CellValue
       `${PLAN_CATALOG.FREE.customerLimit}`,
       `${PLAN_CATALOG.STARTER.customerLimit}`,
       `${PLAN_CATALOG.GROWTH.customerLimit}`,
-      "Custom",
+      `${CUSTOM_PLAN_DISPLAY.fromCustomerLimit}+`,
     ],
   },
   {
@@ -39,7 +40,7 @@ const ROWS: { label: string; values: [CellValue, CellValue, CellValue, CellValue
       `${PLAN_CATALOG.FREE.invoiceLimit}`,
       `${PLAN_CATALOG.STARTER.invoiceLimit}`,
       `${PLAN_CATALOG.GROWTH.invoiceLimit}`,
-      "Custom",
+      `${CUSTOM_PLAN_DISPLAY.fromInvoiceLimit}+`,
     ],
   },
   { label: "Customer & invoice management", values: [true, true, true, true] },
@@ -90,6 +91,7 @@ export function PricingTable() {
               <p className="mt-3 text-3xl font-bold text-ink">Free</p>
             ) : (
               <p className="mt-3 text-3xl font-bold text-ink">
+                {"pricePrefix" in p && <span className="text-base font-medium text-ink-soft">{p.pricePrefix}</span>}
                 ₹{p.priceMonthlyInr.toLocaleString("en-IN")}
                 <span className="text-sm font-medium text-ink-soft">/month</span>
               </p>
@@ -97,6 +99,8 @@ export function PricingTable() {
             <p className="mt-2 text-xs text-ink-soft">
               {"customerLimit" in p
                 ? `Up to ${p.customerLimit} customers · ${p.invoiceLimit} active invoices`
+                : p.key === "CUSTOM"
+                ? `From ${CUSTOM_PLAN_DISPLAY.fromCustomerLimit} customers · ${CUSTOM_PLAN_DISPLAY.fromInvoiceLimit} active invoices`
                 : "Custom customer & invoice limits"}
             </p>
             <Button

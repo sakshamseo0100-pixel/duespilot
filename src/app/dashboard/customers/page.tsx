@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { formatINR } from "@/lib/utils";
+import { RiskScorePopover } from "@/components/dashboard/RiskScoreExplain";
 import { api, ApiError, type CustomerRow, type RiskTier } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { LimitReachedModal, isLimitOrAiError } from "@/components/dashboard/LimitReachedModal";
@@ -99,7 +100,10 @@ export default function CustomersPage() {
                 </td>
                 <td className="px-4 py-3 text-right font-semibold text-ink">{formatINR(c.totalOutstanding)}</td>
                 <td className="px-4 py-3">
-                  <Badge tone={RISK_TONE[c.riskTier]}>{c.riskTier} &middot; {c.riskScore}</Badge>
+                  <span className="inline-flex items-center gap-1">
+                    <Badge tone={RISK_TONE[c.riskTier]}>{c.riskTier} &middot; {c.riskScore}</Badge>
+                    <RiskScorePopover score={c.riskScore} tier={c.riskTier} factors={c.riskFactors} customerName={c.businessName} />
+                  </span>
                   {c.creditLimit != null && c.totalOutstanding > c.creditLimit && (
                     <p className="mt-1 text-xs font-medium text-error">Over credit limit</p>
                   )}

@@ -11,6 +11,7 @@ import { useChartTheme } from "@/components/dashboard/chart-theme";
 import { formatINR, formatDate } from "@/lib/utils";
 import { api, type FollowUpRow, type RangeReport } from "@/lib/api-client";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
+import { CallListCard } from "@/components/dashboard/CallListCard";
 import { DateRangePicker } from "@/components/dashboard/DateRangePicker";
 import { MiniStat } from "@/components/dashboard/MiniStat";
 import { StatCard } from "@/components/dashboard/StatCard";
@@ -114,6 +115,8 @@ export default function OverviewPage() {
         <StatCard icon={TrendingUp} label="Payments Recorded (30d)" value={formatINR(t.paidLast30Days)} tone="success" />
       </div>
 
+      <CallListCard />
+
       {!isHealthy && (
         <Card>
           <CardHeader className="flex items-center justify-between">
@@ -143,6 +146,39 @@ export default function OverviewPage() {
           </CardBody>
         </Card>
       )}
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardHeader className="flex items-center justify-between">
+            <h2 className="font-semibold text-ink">Invoice Ageing</h2>
+            <Badge tone="neutral">Live data</Badge>
+          </CardHeader>
+          <CardBody>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={summary.ageingBuckets}>
+                <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke={ct.axis} />
+                <YAxis tickFormatter={(v) => formatINR(v, { compact: true })} tick={{ fontSize: 11 }} stroke={ct.axis} width={60} />
+                <Tooltip {...ct.tooltip} formatter={(v) => formatINR(Number(v))} />
+                <Bar dataKey="amount" fill="#2563eb" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardBody>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader><h2 className="font-semibold text-ink">Top Overdue Customers</h2></CardHeader>
+          <CardBody className="space-y-3">
+            {summary.topOverdueCustomers.length === 0 && <p className="text-sm text-ink-soft">No overdue customers right now.</p>}
+            {summary.topOverdueCustomers.map((c) => (
+              <div key={c.customerId} className="flex items-center justify-between">
+                <p className="truncate text-sm font-medium text-ink">{c.name}</p>
+                <span className="shrink-0 text-sm font-semibold text-error">{formatINR(c.amount, { compact: true })}</span>
+              </div>
+            ))}
+          </CardBody>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader className="space-y-3">
@@ -262,39 +298,6 @@ export default function OverviewPage() {
           )}
         </CardBody>
       </Card>
-
-      <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <CardHeader className="flex items-center justify-between">
-            <h2 className="font-semibold text-ink">Invoice Ageing</h2>
-            <Badge tone="neutral">Live data</Badge>
-          </CardHeader>
-          <CardBody>
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={summary.ageingBuckets}>
-                <CartesianGrid strokeDasharray="3 3" stroke={ct.grid} vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke={ct.axis} />
-                <YAxis tickFormatter={(v) => formatINR(v, { compact: true })} tick={{ fontSize: 11 }} stroke={ct.axis} width={60} />
-                <Tooltip {...ct.tooltip} formatter={(v) => formatINR(Number(v))} />
-                <Bar dataKey="amount" fill="#2563eb" radius={[6, 6, 0, 0]} isAnimationActive={false} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardBody>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardHeader><h2 className="font-semibold text-ink">Top Overdue Customers</h2></CardHeader>
-          <CardBody className="space-y-3">
-            {summary.topOverdueCustomers.length === 0 && <p className="text-sm text-ink-soft">No overdue customers right now.</p>}
-            {summary.topOverdueCustomers.map((c) => (
-              <div key={c.customerId} className="flex items-center justify-between">
-                <p className="truncate text-sm font-medium text-ink">{c.name}</p>
-                <span className="shrink-0 text-sm font-semibold text-error">{formatINR(c.amount, { compact: true })}</span>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
-      </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">

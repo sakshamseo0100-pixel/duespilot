@@ -61,6 +61,7 @@ export async function GET() {
           riskScore: risk.score,
           riskTier: risk.tier,
           breakdown: risk.breakdown,
+          factors: risk.factors,
           recommendedAction: recommendAction(risk.breakdown, c.totalOutstanding),
         };
       })

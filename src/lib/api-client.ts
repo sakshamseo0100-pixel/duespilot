@@ -93,6 +93,15 @@ export type RiskBreakdown = {
   creditUtilization: number | null;
 };
 
+export type RiskFactor = {
+  key: "paidLate" | "overdueAge" | "overdueCount" | "brokenPromises" | "creditUsed";
+  label: string;
+  detail: string;
+  points: number;
+  maxPoints: number;
+  clean: boolean;
+};
+
 export type CustomerRow = {
   id: string;
   code: string;
@@ -113,6 +122,7 @@ export type CustomerRow = {
   riskScore: number;
   riskTier: RiskTier;
   riskBreakdown: RiskBreakdown;
+  riskFactors: RiskFactor[];
 };
 
 export type WorklistRow = {
@@ -125,6 +135,7 @@ export type WorklistRow = {
   riskScore: number;
   riskTier: RiskTier;
   breakdown: RiskBreakdown;
+  factors: RiskFactor[];
   recommendedAction: string;
 };
 
