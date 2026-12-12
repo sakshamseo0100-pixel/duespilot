@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Copy, Check, Trash2, RefreshCw, Loader2, Inbox, AlertTriangle } from "lucide-react";
+import { Plus, Copy, Check, Trash2, RefreshCw, Loader2, Inbox, AlertTriangle, KeyRound } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -92,6 +92,20 @@ export function InboundConnections({ baseUrl }: { baseUrl: string }) {
     }
   }
 
+  // The URL is the only thing protecting this endpoint, so there has to be
+  // a way to replace one that has been shared, screenshotted or pasted into
+  // the wrong place. Rotating switches the connection off too, because the
+  // old URL stops working and whatever was posting to it needs updating.
+  async function rotate(ep: Endpoint) {
+    setError(null);
+    try {
+      await api.patch(`/api/org/inbound/${ep.id}`, { rotateToken: true });
+      load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not replace that URL.");
+    }
+  }
+
   async function toggle(ep: Endpoint) {
     setError(null);
     try {
@@ -159,6 +173,22 @@ export function InboundConnections({ baseUrl }: { baseUrl: string }) {
                   </div>
 
                   <CopyField value={url} />
+
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="text-ink-soft">
+                      Anyone with this URL can send data here — it is the only thing protecting it.
+                    </span>
+                    <button
+                      onClick={() => {
+                        if (confirm(`Replace the URL for "${ep.name}"?\n\nThe current one stops working immediately, and the connection is switched off until you paste the new URL into ${ep.name} and switch it back on.`)) {
+                          rotate(ep);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 font-semibold text-blue hover:underline"
+                    >
+                      <KeyRound className="h-3 w-3" /> Replace URL
+                    </button>
+                  </div>
 
                   <p className="text-xs text-ink-soft">
                     {ep.receivedCount === 0
