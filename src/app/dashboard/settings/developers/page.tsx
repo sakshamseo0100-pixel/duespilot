@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { api, ApiError } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
+import { InboundConnections } from "@/components/dashboard/InboundConnections";
 
 const CAN_MANAGE = ["OWNER", "ADMIN"];
 
@@ -145,9 +146,9 @@ export default function DevelopersPage() {
         </Link>
         <h1 className="mt-2 text-2xl font-bold text-ink">API &amp; webhooks</h1>
         <p className="max-w-2xl text-sm text-ink-soft">
-          Connect DuesPilot to anything that speaks HTTP — your own software, Tally middleware, Zapier, Make or
-          n8n. Read and write your customers, invoices and payments with an API key, and get an HTTP call the
-          moment something changes here.
+          Two ways in. If the other system can send a webhook, give it one of your inbound URLs and map its
+          fields on screen — no code. If someone is writing code, give them an API key. Either way you get a
+          signed call back to your own URL the moment something changes here.
         </p>
         <Link href="/docs/api" target="_blank" className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-blue hover:underline">
           Read the API documentation <ExternalLink className="h-3 w-3" />
@@ -172,6 +173,8 @@ export default function DevelopersPage() {
           </CardBody>
         </Card>
       )}
+
+      <InboundConnections baseUrl={typeof window === "undefined" ? "" : window.location.origin} />
 
       <Card>
         <CardHeader className="flex items-center justify-between">

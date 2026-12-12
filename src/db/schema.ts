@@ -1295,3 +1295,75 @@ export const webhookDeliveries = pgTable(
     index("webhook_deliveries_pending_idx").on(t.status, t.nextAttemptAt),
   ]
 );
+
+// ---------------------------------------------------------------------------
+// Inbound connections — receiving data from other platforms
+// ---------------------------------------------------------------------------
+
+// A URL of this organization's own that any other system can POST to.
+//
+// The public API is for people who write code. This is for everyone else:
+// paste the URL into HubSpot, Zoho, a Google Form or whatever already sends
+// webhooks, send one test, then map its fields to ours on screen. No key to
+// handle, no code, no support call.
+export const inboundEndpoints = pgTable(
+  "inbound_endpoints",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    name: text("name").notNull(),
+    // The unguessable part of the URL. This is the only credential, so it is
+    // long and random, and rotating it is just replacing this value.
+    token: text("token").notNull(),
+    // What an accepted payload creates.
+    entity: customFieldEntityEnum("entity").notNull(),
+    // JSON: our field name -> dotted path into the received payload.
+    mapping: text("mapping"),
+    // Nothing is created until the owner has seen real payloads and mapped
+    // them. Before that we only record what arrived, so a platform's test
+    // call cannot fill the account with half-formed records.
+    active: boolean("active").notNull().default(false),
+    lastReceivedAt: timestamp("last_received_at"),
+    receivedCount: integer("received_count").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("inbound_endpoints_token_idx").on(t.token),
+    index("inbound_endpoints_org_idx").on(t.organizationId),
+  ]
+);
+
+export const inboundReceiptStatusEnum = pgEnum("inbound_receipt_status", [
+  "SAMPLE",
+  "CREATED",
+  "DUPLICATE",
+  "REJECTED",
+]);
+
+// Every payload that arrived, with what we did about it.
+//
+// Kept because the first question when a sync looks wrong is always "did it
+// even reach you, and what did it actually send?" — and the answer has to be
+// visible to the owner, not only in our logs.
+export const inboundReceipts = pgTable(
+  "inbound_receipts",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    endpointId: text("endpoint_id")
+      .notNull()
+      .references(() => inboundEndpoints.id, { onDelete: "cascade" }),
+    payload: text("payload").notNull(),
+    status: inboundReceiptStatusEnum("status").notNull(),
+    // What was created, when something was.
+    recordId: text("record_id"),
+    message: text("message"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("inbound_receipts_endpoint_idx").on(t.endpointId, t.createdAt)]
+);
