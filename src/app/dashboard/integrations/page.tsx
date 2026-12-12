@@ -172,19 +172,27 @@ function IntegrationModal({
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [map, setMap] = useState<Record<string, string>>(endpoint?.mapping ?? {});
+  const [pasted, setPasted] = useState("");
+  const [pasteError, setPasteError] = useState<string | null>(null);
 
   const url = endpoint ? `${typeof window === "undefined" ? "" : window.location.origin}/api/inbound/${endpoint.token}` : "";
   const mine = endpoint ? receipts.filter((r) => r.endpointId === endpoint.id) : [];
   const latest = mine[0];
 
+  // Mapping works off a real payload when one has arrived, and off a pasted
+  // example when none has. Most platforms show the shape they send in their
+  // own docs or test screen, so pasting it removes a whole round trip —
+  // configure there, send a test, come back, map — and the connection is
+  // already mapped when the first real payload lands.
   const paths = useMemo(() => {
-    if (!latest) return [];
+    const source = latest?.payload ?? (pasted.trim() ? pasted : null);
+    if (!source) return [];
     try {
-      return describePaths(JSON.parse(latest.payload));
+      return describePaths(JSON.parse(source));
     } catch {
       return [];
     }
-  }, [latest]);
+  }, [latest, pasted]);
 
   const fieldList = endpoint ? targets[endpoint.entity] ?? [] : [];
   const missing = fieldList.filter((t) => t.required && !map[t.key]).map((t) => t.label);
@@ -322,15 +330,39 @@ function IntegrationModal({
                 </div>
 
                 <div className="rounded-lg border border-border p-3">
-                  {!latest ? (
-                    <p className="text-sm text-ink-soft">
-                      <span className="font-medium text-ink">Waiting for the first payload.</span> Once {integration.name}{" "}
-                      sends one, its fields appear here and you can point them at ours.
-                    </p>
+                  {!latest && paths.length === 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-sm text-ink-soft">
+                        <span className="font-medium text-ink">Waiting for the first payload.</span> Once{" "}
+                        {integration.name} sends one, its fields appear here and you can point them at ours.
+                      </p>
+                      <p className="text-xs text-ink-soft">
+                        Do not want to wait? Paste an example of what {integration.name} sends — their docs or
+                        test screen usually show it — and map it now, so the connection works from the first
+                        real record.
+                      </p>
+                      <textarea
+                        value={pasted}
+                        onChange={(e) => { setPasted(e.target.value); setPasteError(null); }}
+                        onBlur={() => {
+                          if (!pasted.trim()) return;
+                          try { JSON.parse(pasted); setPasteError(null); }
+                          catch { setPasteError("That is not valid JSON — paste the whole payload, including the outer { }."); }
+                        }}
+                        rows={4}
+                        aria-label="Example payload"
+                        placeholder={'{ "properties": { "company": "Acme Traders" } }'}
+                        className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                      />
+                      {pasteError && <p className="text-xs text-error">{pasteError}</p>}
+                    </div>
                   ) : (
                     <>
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-medium text-ink">Map the fields</p>
+                        <p className="text-sm font-medium text-ink">
+                          Map the fields
+                          {!latest && <span className="ml-2 text-xs font-normal text-ink-soft">from your pasted example</span>}
+                        </p>
                         <button
                           type="button"
                           onClick={() => setMap(guessMapping(endpoint.entity, paths))}
@@ -384,7 +416,7 @@ function IntegrationModal({
                   </Link>
                   <div className="flex gap-2">
                     <Button variant="outline" onClick={onClose}>Close</Button>
-                    {latest && (
+                    {paths.length > 0 && (
                       <Button onClick={() => saveMapping(true)} disabled={saving || missing.length > 0 || !canManage}>
                         {saving ? "Saving…" : endpoint.active ? "Save" : "Save and go live"}
                       </Button>
