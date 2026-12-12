@@ -344,17 +344,22 @@ function IntegrationModal({
                           const chosen = map[t.key] ?? "";
                           const sample = paths.find((p) => p.path === chosen)?.sample;
                           return (
-                            <div key={t.key} className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-sm text-ink">
-                                {t.label}
-                                {t.required && <span className="ml-0.5 text-error">*</span>}
-                                {sample && <span className="ml-2 font-mono text-xs text-ink-soft">{sample}</span>}
+                            <div key={t.key} className="flex items-center justify-between gap-2">
+                              {/* min-w-0 + truncate so a long sample value shrinks
+                                  instead of pushing the dropdown onto its own line
+                                  and misaligning the column. */}
+                              <span className="flex min-w-0 items-baseline gap-2 text-sm text-ink">
+                                <span className="shrink-0">
+                                  {t.label}
+                                  {t.required && <span className="ml-0.5 text-error">*</span>}
+                                </span>
+                                {sample && <span className="truncate font-mono text-xs text-ink-soft">{sample}</span>}
                               </span>
                               <select
                                 value={chosen}
                                 onChange={(e) => setMap((m) => ({ ...m, [t.key]: e.target.value }))}
                                 aria-label={`Field for ${t.label}`}
-                                className="w-52 rounded-lg border border-border bg-surface px-2 py-1 text-sm text-ink"
+                                className="w-52 shrink-0 rounded-lg border border-border bg-surface px-2 py-1 text-sm text-ink"
                               >
                                 <option value="">— not mapped —</option>
                                 {paths.map((p) => <option key={p.path} value={p.path}>{p.path}</option>)}
