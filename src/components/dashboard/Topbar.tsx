@@ -13,6 +13,8 @@ import {
   Loader2,
   UserCircle2,
   Settings as SettingsIcon,
+  Sun,
+  Moon,
   CreditCard,
   FileText,
   Users,
@@ -26,6 +28,7 @@ import {
 } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { useSession, initials, ROLE_LABELS } from "./SessionContext";
+import { useTheme } from "./ThemeProvider";
 import { api } from "@/lib/api-client";
 
 const TITLES: Record<string, string> = {
@@ -353,6 +356,24 @@ function OrgSwitcher() {
   );
 }
 
+// Light/dark switch. Lives in the top bar (next to notifications) so it's
+// one click from every page without taking a sidebar row.
+function ThemeToggle() {
+  const { theme, setTheme } = useTheme();
+  const dark = theme === "dark";
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(dark ? "light" : "dark")}
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+      title={dark ? "Light mode" : "Dark mode"}
+      className="flex h-9 w-9 items-center justify-center rounded-full text-ink-soft hover:bg-bg hover:text-ink"
+    >
+      {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+    </button>
+  );
+}
+
 function ProfileMenu() {
   const router = useRouter();
   const user = useSession();
@@ -370,6 +391,7 @@ function ProfileMenu() {
     <div ref={boxRef} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
+        data-tour="account-menu"
         className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-blue text-sm font-semibold text-white"
         aria-label="Account menu"
       >
@@ -464,6 +486,7 @@ export function Topbar() {
           <span className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-warning md:flex">
             <Info className="h-3.5 w-3.5" /> Demo environment — sample data only
           </span>
+          <ThemeToggle />
           <NotificationsBell />
           <ProfileMenu />
         </div>

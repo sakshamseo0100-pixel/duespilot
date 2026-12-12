@@ -14,16 +14,11 @@ import {
   UsersRound,
   ExternalLink,
   ListOrdered,
-  Sun,
-  Moon,
-  Settings,
-  UserCircle2,
   Sparkles,
   LifeBuoy,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/components/dashboard/SessionContext";
-import { useTheme } from "@/components/dashboard/ThemeProvider";
 
 // data-tour values below are stable targets for the onboarding tour (see
 // src/components/dashboard/onboarding/steps.ts) — never remove one without
@@ -42,52 +37,13 @@ const nav = [
 ];
 
 // The fixed account-management section at the very bottom of the sidebar,
-// in the exact order requested: Appearance, Settings, My Profile, Upgrade
-// Plan, Help & Support.
+// Upgrade Plan and Help & Support. Settings, My Profile and the light/dark
+// switch moved to the top bar (avatar menu + theme toggle) to keep the
+// sidebar short enough to never scroll on a laptop screen.
 const accountNav = [
-  { label: "Settings", href: "/dashboard/settings", icon: Settings, tour: "nav-settings" },
-  { label: "My Profile", href: "/dashboard/profile", icon: UserCircle2, tour: "nav-profile" },
   { label: "Upgrade Plan", href: "/dashboard/billing", icon: Sparkles, tour: "nav-billing" },
   { label: "Help & Support", href: "/dashboard/support", icon: LifeBuoy, tour: "nav-support" },
 ];
-
-function AppearanceRow() {
-  const { theme, setTheme } = useTheme();
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-white/60">
-      <span className="flex items-center gap-3">
-        {theme === "dark" ? <Moon className="h-4 w-4 shrink-0" /> : <Sun className="h-4 w-4 shrink-0" />}
-        Appearance
-      </span>
-      <div className="flex items-center rounded-full bg-white/10 p-0.5">
-        <button
-          type="button"
-          aria-label="Light mode"
-          aria-pressed={theme === "light"}
-          onClick={() => setTheme("light")}
-          className={cn(
-            "flex h-6 w-6 items-center justify-center rounded-full transition-colors",
-            theme === "light" ? "bg-white text-navy" : "text-white/50 hover:text-white"
-          )}
-        >
-          <Sun className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          aria-label="Dark mode"
-          aria-pressed={theme === "dark"}
-          onClick={() => setTheme("dark")}
-          className={cn(
-            "flex h-6 w-6 items-center justify-center rounded-full transition-colors",
-            theme === "dark" ? "bg-white text-navy" : "text-white/50 hover:text-white"
-          )}
-        >
-          <Moon className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export function Sidebar({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
   const pathname = usePathname();
@@ -128,7 +84,6 @@ export function Sidebar({ className, onNavigate }: { className?: string; onNavig
       {/* Fixed account-management section — always visible, never scrolls
           away with the main nav above. */}
       <div className="shrink-0 border-t border-white/10 px-3 py-2">
-        <AppearanceRow />
         {accountNav.map((item) => {
           // Plan & Billing (the Upgrade Plan page) lives at /dashboard/billing.
           const active = pathname?.startsWith(item.href);

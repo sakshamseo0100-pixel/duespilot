@@ -93,9 +93,10 @@ export const TOUR_STEPS: TourStep[] = [
   {
     id: "settings",
     title: "Settings and Account",
-    body: "Manage your profile, organisation settings, subscription and account preferences.",
+    body: "Click your avatar for My Profile, organisation settings and your subscription. The sun/moon icon next to it switches light and dark mode.",
     route: "/dashboard/settings",
-    target: { primary: '[data-tour="nav-settings"]', fallback: '[data-tour="page-title"]' },
+    // Settings and My Profile live in the avatar menu in the top bar.
+    target: { primary: '[data-tour="account-menu"]', fallback: '[data-tour="page-title"]' },
   },
   {
     id: "support",
