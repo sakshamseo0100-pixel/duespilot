@@ -56,7 +56,7 @@ export const INTEGRATIONS: Integration[] = [
       { text: 'Set Payload Type to "json" and add the fields you want to send.' },
       SEND_TEST,
     ],
-    requirement: "Webhooks by Zapier needs a paid Zapier plan.",
+    requirement: "Works with every HubSpot plan and most other apps, but the Webhooks step itself needs a paid Zapier plan.",
   },
   {
     slug: "make",
@@ -96,7 +96,7 @@ export const INTEGRATIONS: Integration[] = [
     kind: "inbound",
     creates: "CUSTOMER",
     requirement:
-      "The webhook action needs Data Hub Professional or Enterprise (previously called Operations Hub). On a lower plan, use Zapier instead — it reaches HubSpot on any paid tier.",
+      "The webhook action needs Data Hub Professional or Enterprise (previously called Operations Hub). On a lower plan it does not appear at all. The free way round it: export your contacts from HubSpot as CSV and use Import customers. Zapier works with every HubSpot plan, but its webhook step needs a paid Zapier plan, so that route is not free either.",
     steps: [
       { text: "In HubSpot, go to Automation → Workflows and open or create a workflow." },
       { text: 'Click the + icon to add an action, and under "Data ops" choose "Send a webhook".' },
@@ -166,6 +166,21 @@ export const INTEGRATIONS: Integration[] = [
     ],
     requirement:
       "Automatic sync is not available. Tally's gateway only listens on the computer it runs on, so live sync needs software installed there — see the note on this page.",
+  },
+  {
+    slug: "customer-list",
+    name: "Customer list from any CRM",
+    category: "CRM",
+    summary: "Export your contacts from HubSpot, Zoho or anywhere else and upload the file. No plan upgrade, nothing to connect.",
+    kind: "builtin",
+    href: "/dashboard/customers/import",
+    steps: [
+      { text: "In your CRM, export contacts or companies as CSV — every CRM can do this, including on free plans." },
+      { text: "Upload it on the customer import screen." },
+      { text: "Match their column names to ours — it guesses most of them for you." },
+    ],
+    requirement:
+      "Include your own ID or customer code if the export has one: a second import of the same file then skips what is already here instead of creating duplicates.",
   },
   {
     slug: "busy-marg-vyapar",

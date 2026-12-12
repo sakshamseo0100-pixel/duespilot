@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Search, Plus, Loader2 } from "lucide-react";
+import { Search, Plus, Loader2, Upload } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -96,6 +96,11 @@ export default function CustomersPage() {
             className="w-full rounded-lg border border-border bg-surface text-ink py-2 pl-9 pr-3 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </div>
+        {canWrite && (
+          <Button variant="outline" size="sm" href="/dashboard/customers/import">
+            <Upload className="h-4 w-4" /> Import
+          </Button>
+        )}
         {canWrite && (
           <FeatureTip tip="add_customer" message="Create a customer profile to organise their invoices and payment history.">
             <Button size="sm" onClick={() => setAddOpen(true)}>
