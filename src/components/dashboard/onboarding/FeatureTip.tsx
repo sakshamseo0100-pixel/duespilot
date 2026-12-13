@@ -47,7 +47,14 @@ export function FeatureTip({
   if (dismissed) return <>{children}</>;
 
   return (
-    <span className="relative inline-block">
+    <span
+      className="relative inline-block"
+      // Clicking the wrapped control (e.g. "Add Customer") is itself a
+      // reason to stop nudging about it — dismissing only via the small X
+      // left people seeing the same tip on every visit if they never
+      // noticed it, even after already using the feature it points at.
+      onClickCapture={() => { if (!dismissed) dismissTip(tip); }}
+    >
       {children}
       {show && (
         <span

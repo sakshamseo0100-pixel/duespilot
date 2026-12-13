@@ -114,7 +114,13 @@ export async function skipTour(userId: string): Promise<OnboardingState> {
 // "Add your invoices to start tracking receivables" bubble on the Upload
 // Invoice button) so it never shows again for this user. Deduplicates
 // server-side since a double-click could fire this twice.
-export async function dismissTip(userId: string, tip: string): Promise<string[]> {
+export async function dismissTip(userId: string, organizationId: string, tip: string): Promise<string[]> {
+  // Same guard as startTour: a tip can be dismissed before the user's row
+  // has ever been created (e.g. the very first page they land on), and an
+  // UPDATE against a missing row silently matches nothing — the dismissal
+  // would then be lost on the next load even though the UI optimistically
+  // hid it. Ensuring the row exists first makes this never lose a dismissal.
+  await getOnboardingState(userId, organizationId);
   const [row] = await db
     .update(userOnboarding)
     .set({

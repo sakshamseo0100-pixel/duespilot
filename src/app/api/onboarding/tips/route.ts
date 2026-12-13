@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     const tip = String(body.tip ?? "").trim();
     if (!tip) throw new ValidationError("tip is required.");
 
-    const dismissedTips = await dismissTip(user.id, tip);
+    const dismissedTips = await dismissTip(user.id, user.organizationId, tip);
     return NextResponse.json({ dismissedTips });
   } catch (err) {
     return errorResponse(err);
