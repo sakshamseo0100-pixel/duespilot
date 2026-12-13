@@ -67,6 +67,14 @@ type CustomerDetail = {
   riskTier: RiskTier;
   riskBreakdown: RiskBreakdown;
   riskFactors: RiskFactor[];
+  paymentBehaviour: {
+    settledInvoiceCount: number;
+    avgPaymentDelayDays: number | null;
+    onTimeRate: number | null;
+    promiseKeptRate: number | null;
+    promiseCount: number;
+    trend: "IMPROVING" | "WORSENING" | "STEADY" | "NOT_ENOUGH_DATA";
+  } | null;
   customFields?: Record<string, string | null>;
 };
 
@@ -424,6 +432,14 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
               {customer.creditLimit != null && customer.totals.totalOutstanding > customer.creditLimit && (
                 <Badge tone="error">Over credit limit</Badge>
               )}
+              {customer.creditLimit != null &&
+                customer.totals.totalOutstanding <= customer.creditLimit &&
+                customer.totals.totalOutstanding >= customer.creditLimit * 0.8 && (
+                  <Badge tone="warning">
+                    Approaching credit limit ({Math.round((customer.totals.totalOutstanding / customer.creditLimit) * 100)}%
+                    used) — review before extending more credit
+                  </Badge>
+                )}
               {customer.notes && <p className="mt-2 rounded-lg bg-bg px-3 py-2 text-xs text-ink-soft">{customer.notes}</p>}
             </CardBody>
           </Card>
@@ -456,6 +472,64 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
                   {remindersEnabled === false && <p className="mt-1.5 text-xs text-warning">Reminders are turned off for this organization.</p>}
                   {reminderResult && <p className="mt-1.5 text-xs text-ink-soft">{reminderResult}</p>}
                 </div>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader><h3 className="font-semibold text-ink">Payment Behaviour</h3></CardHeader>
+            <CardBody className="space-y-2">
+              {customer.paymentBehaviour === null ? (
+                <div className="space-y-2 text-sm text-ink-soft">
+                  <p>Payment behaviour insights are a Growth-plan feature.</p>
+                  <Button href="/dashboard/billing" size="sm">Upgrade Plan</Button>
+                </div>
+              ) : customer.paymentBehaviour.settledInvoiceCount === 0 ? (
+                <p className="text-sm text-ink-soft">Not enough paid invoices yet to build a profile.</p>
+              ) : (
+                <>
+                  <p className="text-sm text-ink">
+                    {customer.paymentBehaviour.avgPaymentDelayDays === null
+                      ? "No payment-delay data yet."
+                      : customer.paymentBehaviour.avgPaymentDelayDays <= 0
+                      ? `Usually pays ${Math.abs(customer.paymentBehaviour.avgPaymentDelayDays)} day(s) before the due date.`
+                      : `Usually pays ${customer.paymentBehaviour.avgPaymentDelayDays} day(s) after the due date.`}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-lg bg-bg px-3 py-2">
+                      <p className="text-ink-soft">On-time rate</p>
+                      <p className="font-semibold text-ink">
+                        {customer.paymentBehaviour.onTimeRate ?? "—"}
+                        {customer.paymentBehaviour.onTimeRate !== null && "%"}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-bg px-3 py-2">
+                      <p className="text-ink-soft">Promise-kept rate</p>
+                      <p className="font-semibold text-ink">
+                        {customer.paymentBehaviour.promiseCount === 0
+                          ? "No promises yet"
+                          : `${customer.paymentBehaviour.promiseKeptRate}%`}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge
+                    tone={
+                      customer.paymentBehaviour.trend === "IMPROVING"
+                        ? "success"
+                        : customer.paymentBehaviour.trend === "WORSENING"
+                        ? "error"
+                        : "neutral"
+                    }
+                  >
+                    {customer.paymentBehaviour.trend === "IMPROVING"
+                      ? "Trending: paying faster"
+                      : customer.paymentBehaviour.trend === "WORSENING"
+                      ? "Trending: paying slower"
+                      : customer.paymentBehaviour.trend === "STEADY"
+                      ? "Trending: steady"
+                      : "Trend: not enough data yet"}
+                  </Badge>
+                </>
               )}
             </CardBody>
           </Card>

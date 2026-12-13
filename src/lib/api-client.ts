@@ -135,6 +135,8 @@ export type WorklistRow = {
   phone: string;
   email: string | null;
   totalOutstanding: number;
+  creditLimit: number | null;
+  creditExposure: "NONE" | "APPROACHING" | "OVER";
   riskScore: number;
   riskTier: RiskTier;
   breakdown: RiskBreakdown;
@@ -188,6 +190,16 @@ export type DisputeRow = {
   nextActionDate: string | null;
   resolutionNotes: string | null;
   createdAt: string;
+};
+
+export type ForecastResult = {
+  totalOutstanding: number;
+  dueWithin7Days: number;
+  dueWithin30Days: number;
+  delayedExposure: number;
+  highRiskReceivables: number;
+  expected7Days: { bestCase: number; conservative: number };
+  expected30Days: { bestCase: number; conservative: number };
 };
 
 export type RangeReportDay = {

@@ -263,6 +263,7 @@ const PLAN_RANK: Record<PlanKey, number> = { FREE: 0, STARTER: 1, GROWTH: 2, CUS
 const FEATURE_MIN_PLAN: Partial<Record<FeatureKey, PlanKey>> = {
   CUSTOM_FIELDS: "GROWTH",
   ADVANCED_ANALYTICS: "GROWTH",
+  CUSTOMER_INTELLIGENCE: "GROWTH",
   // WhatsApp reminders and bank reconciliation are on every plan, Free
   // included — no entry here, so hasFeature() lets them through outright.
   DISPUTES_MANAGEMENT: "GROWTH",

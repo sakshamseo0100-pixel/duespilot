@@ -47,6 +47,7 @@ export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
       "Basic outstanding balance tracking",
       "Basic invoice status management",
       "Customer risk score (basic)",
+      "Credit exposure tracking & approaching-limit warning",
       "Import customers from any file or platform",
       "Follow-up management",
       "Basic ageing reports",
@@ -94,6 +95,8 @@ export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
       "Custom fields & saved views",
       "Advanced analytics",
       "Customer payment behaviour insights",
+      "Expected collection & cash flow forecast",
+      "AI-grounded collection priority take",
       "Advanced ageing reports",
       "Broken payment commitment detection",
       "Advanced follow-up workflows",
@@ -189,7 +192,7 @@ export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: s
   CUSTOMER_INTELLIGENCE: {
     label: "Customer intelligence",
     description: "Customer payment-behaviour insights.",
-    enforced: false,
+    enforced: true,
   },
   FOLLOWUP_AUTOMATION: {
     label: "Follow-up automation",

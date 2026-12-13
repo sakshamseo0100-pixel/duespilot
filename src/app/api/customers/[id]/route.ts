@@ -8,6 +8,8 @@ import { listFieldDefs, saveValues, loadValuesFor } from "@/lib/custom-fields";
 import { computeEffectiveStatus, outstandingOf, type EffectiveStatus } from "@/lib/invoices";
 import { sql } from "drizzle-orm";
 import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
+import { getPaymentBehaviour } from "@/lib/payment-behaviour";
+import { hasFeature } from "@/lib/subscription";
 
 export async function GET(
   _req: NextRequest,
@@ -131,6 +133,10 @@ export async function GET(
       }
     );
 
+    const paymentBehaviour = (await hasFeature(user.organizationId, "CUSTOMER_INTELLIGENCE"))
+      ? await getPaymentBehaviour(id)
+      : null;
+
     const defs = await listFieldDefs(user.organizationId, "CUSTOMER");
     const customFieldValues = defs.length
       ? (await loadValuesFor(user.organizationId, [customer.id], defs)).get(customer.id) ?? {}
@@ -153,6 +159,7 @@ export async function GET(
       riskTier: risk.tier,
       riskBreakdown: risk.breakdown,
       riskFactors: risk.factors,
+      paymentBehaviour,
       customFields: customFieldValues,
     });
   } catch (err) {

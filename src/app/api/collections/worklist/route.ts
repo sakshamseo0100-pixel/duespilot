@@ -53,6 +53,14 @@ export async function GET() {
             creditLimit: c.creditLimit,
           }
         );
+        const creditExposure: "NONE" | "APPROACHING" | "OVER" =
+          risk.breakdown.creditUtilization === null
+            ? "NONE"
+            : risk.breakdown.creditUtilization >= 1
+            ? "OVER"
+            : risk.breakdown.creditUtilization >= 0.8
+            ? "APPROACHING"
+            : "NONE";
         return {
           customerId: c.id,
           businessName: c.businessName,
@@ -60,6 +68,8 @@ export async function GET() {
           phone: c.phone,
           email: c.email,
           totalOutstanding: c.totalOutstanding,
+          creditLimit: c.creditLimit,
+          creditExposure,
           riskScore: risk.score,
           riskTier: risk.tier,
           breakdown: risk.breakdown,
@@ -89,6 +99,9 @@ function recommendAction(
   }
   if (breakdown.creditUtilization !== null && breakdown.creditUtilization >= 1) {
     return "Over their credit limit — hold further supply until this clears.";
+  }
+  if (breakdown.creditUtilization !== null && breakdown.creditUtilization >= 0.8) {
+    return `Approaching their credit limit (${Math.round(breakdown.creditUtilization * 100)}% used) — review terms before extending more credit.`;
   }
   if (breakdown.avgDaysOverdue >= 30) {
     return `Overdue ${Math.round(breakdown.avgDaysOverdue)} days on average — escalate past routine reminders.`;

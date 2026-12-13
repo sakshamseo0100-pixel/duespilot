@@ -19,7 +19,7 @@ import { downloadCsv } from "@/lib/csv";
 import {
   api,
   type InvoiceRow, type CustomerRow, type FollowUpRow, type DisputeRow,
-  type RangeReport,
+  type RangeReport, type ForecastResult,
 } from "@/lib/api-client";
 import { DateRangePicker } from "@/components/dashboard/DateRangePicker";
 import { MiniStat } from "@/components/dashboard/MiniStat";
@@ -71,13 +71,17 @@ export default function ReportsPage() {
   // Server-verified — never trust a client-side flag for what's actually a
   // Growth/Custom-plan feature (or an active Super Admin grant of it).
   const [advancedAnalyticsEnabled, setAdvancedAnalyticsEnabled] = useState(false);
+  const [forecast, setForecast] = useState<ForecastResult | null>(null);
 
   useEffect(() => {
     Promise.all([
       api.get<InvoiceRow[]>("/api/invoices"),
       api.get<CustomerRow[]>("/api/customers"),
       api.get<FollowUpRow[]>("/api/followups"),
-      api.get<DisputeRow[]>("/api/disputes"),
+      // Disputes management is a Growth-plan feature (src/lib/subscription.ts);
+      // a Free/Starter org gets a 403 here, which must not sink the rest of
+      // this page's data via Promise.all — Reports itself stays available.
+      api.get<DisputeRow[]>("/api/disputes").catch(() => [] as DisputeRow[]),
       api.get<{ advancedAnalyticsEnabled: boolean }>("/api/subscription"),
     ]).then(([inv, cust, fu, disp, sub]) => {
       setInvoices(inv);
@@ -86,6 +90,9 @@ export default function ReportsPage() {
       setDisputes(disp);
       setAdvancedAnalyticsEnabled(sub.advancedAnalyticsEnabled);
       setLoading(false);
+      if (sub.advancedAnalyticsEnabled) {
+        api.get<ForecastResult>("/api/reports/forecast").then(setForecast).catch(() => setForecast(null));
+      }
     });
   }, []);
 
@@ -494,6 +501,61 @@ export default function ReportsPage() {
           )}
         </Card>
       </div>
+
+      <Card>
+        <CardHeader><h2 className="font-semibold text-ink">Expected Collection Forecast</h2></CardHeader>
+        {!advancedAnalyticsEnabled ? (
+          <CardBody className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+            <Lock className="h-6 w-6 text-ink-soft" />
+            <p className="text-sm font-medium text-ink">Cash flow forecast is a Growth-plan feature</p>
+            <Link href="/dashboard/billing" className="mt-1 text-xs font-semibold text-blue hover:underline">
+              View plans →
+            </Link>
+          </CardBody>
+        ) : !forecast ? (
+          <CardBody className="py-10 text-center text-sm text-ink-soft">
+            <Loader2 className="mx-auto h-5 w-5 animate-spin" />
+          </CardBody>
+        ) : (
+          <CardBody className="space-y-5">
+            <p className="text-sm text-ink-soft">
+              Rule-based estimate — not AI — built from real invoices due, each customer&rsquo;s own on-time payment
+              history, and open promise-to-pay commitments. Best case assumes everything due in the window is
+              collected; conservative weights it by what this organization has actually collected on time before.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border border-border p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">Expected within 7 days</p>
+                <p className="mt-1 text-2xl font-bold text-ink">{formatINR(forecast.expected7Days.conservative, { compact: true })}</p>
+                <p className="mt-0.5 text-xs text-ink-soft">
+                  Best case {formatINR(forecast.expected7Days.bestCase, { compact: true })} of {formatINR(forecast.dueWithin7Days, { compact: true })} due
+                </p>
+              </div>
+              <div className="rounded-xl border border-border p-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-ink-soft">Expected within 30 days</p>
+                <p className="mt-1 text-2xl font-bold text-ink">{formatINR(forecast.expected30Days.conservative, { compact: true })}</p>
+                <p className="mt-0.5 text-xs text-ink-soft">
+                  Best case {formatINR(forecast.expected30Days.bestCase, { compact: true })} of {formatINR(forecast.dueWithin30Days, { compact: true })} due
+                </p>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3 border-t border-border pt-4 text-sm">
+              <div>
+                <p className="text-ink-soft">Total outstanding</p>
+                <p className="font-semibold text-ink">{formatINR(forecast.totalOutstanding, { compact: true })}</p>
+              </div>
+              <div>
+                <p className="text-ink-soft">Delayed exposure (30+ days)</p>
+                <p className="font-semibold text-error">{formatINR(forecast.delayedExposure, { compact: true })}</p>
+              </div>
+              <div>
+                <p className="text-ink-soft">High-risk receivables</p>
+                <p className="font-semibold text-error">{formatINR(forecast.highRiskReceivables, { compact: true })}</p>
+              </div>
+            </div>
+          </CardBody>
+        )}
+      </Card>
 
       <Card>
         <CardHeader><h2 className="font-semibold text-ink">Recommended Actions</h2></CardHeader>

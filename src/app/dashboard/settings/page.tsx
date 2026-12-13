@@ -83,7 +83,9 @@ export default function SettingsPage() {
         api.get<CustomerRow[]>("/api/customers"),
         api.get<PaymentRow[]>("/api/payments"),
         api.get<FollowUpRow[]>("/api/followups"),
-        api.get<DisputeRow[]>("/api/disputes"),
+        // Disputes management is a Growth-plan feature — a Free/Starter org
+        // gets a 403 here, which must not sink the rest of this export.
+        api.get<DisputeRow[]>("/api/disputes").catch(() => [] as DisputeRow[]),
       ]);
       downloadCsv("duespilot-export-invoices.csv", invoices as unknown as Record<string, string | number>[]);
       downloadCsv("duespilot-export-customers.csv", customers as unknown as Record<string, string | number>[]);
