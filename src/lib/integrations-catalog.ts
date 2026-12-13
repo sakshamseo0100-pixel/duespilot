@@ -31,6 +31,14 @@ export type Integration = {
   steps: SetupStep[];
   /** Stated plainly rather than discovered halfway through setup. */
   requirement?: string;
+  /**
+   * When set, this platform also has a one-click OAuth connect (pulling
+   * contacts via its API) in addition to the webhook steps below — see
+   * src/lib/hubspot-oauth.ts / zoho-oauth.ts. Shown as the recommended path;
+   * the webhook steps stay available underneath for push-based/real-time
+   * setups and for anyone already using one.
+   */
+  oauthProvider?: "HUBSPOT" | "ZOHO";
 };
 
 const PASTE_URL: SetupStep = {
@@ -95,8 +103,9 @@ export const INTEGRATIONS: Integration[] = [
     summary: "Push contacts or companies here as customers when they reach a stage in your pipeline.",
     kind: "inbound",
     creates: "CUSTOMER",
+    oauthProvider: "HUBSPOT",
     requirement:
-      "The webhook action needs Data Hub Professional or Enterprise (previously called Operations Hub). On a lower plan it does not appear at all. The free way round it: export your contacts from HubSpot as CSV and use Import customers. Zapier works with every HubSpot plan, but its webhook step needs a paid Zapier plan, so that route is not free either.",
+      "This step (a webhook workflow action) needs Data Hub Professional or Enterprise (previously called Operations Hub) — on a lower plan it does not appear at all. The one-click connect above works on every HubSpot plan instead, so use that unless you specifically want push-based, real-time delivery and already have the plan for it.",
     steps: [
       { text: "In HubSpot, go to Automation → Workflows and open or create a workflow." },
       { text: 'Click the + icon to add an action, and under "Data ops" choose "Send a webhook".' },
@@ -113,6 +122,7 @@ export const INTEGRATIONS: Integration[] = [
     summary: "Send accounts as customers, or invoices as they are raised.",
     kind: "inbound",
     creates: "INVOICE",
+    oauthProvider: "ZOHO",
     steps: [
       { text: "In Zoho, open Setup → Automation → Workflow Rules." },
       { text: "Create a rule on the module you want — Accounts, Contacts or Invoices." },

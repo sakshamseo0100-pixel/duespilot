@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Plug, Check, Copy, ArrowRight, Loader2, ExternalLink, AlertTriangle,
+  Plug, Check, Copy, ArrowRight, Loader2, ExternalLink, AlertTriangle, RefreshCw, Unplug, ChevronDown,
 } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,26 @@ import { api, ApiError } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { INTEGRATIONS, CATEGORIES, type Integration } from "@/lib/integrations-catalog";
 import { describePaths, guessMapping, type TargetField } from "@/lib/inbound";
+
+type OAuthConnection = {
+  provider: "HUBSPOT" | "ZOHO";
+  accountLabel: string | null;
+  lastSyncedAt: string | null;
+  lastSyncError: string | null;
+  connectedAt: string;
+};
+
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  "not-authorized": "Only the account owner or an admin can connect a CRM.",
+  "hubspot-not-configured": "HubSpot connect isn't set up on this server yet.",
+  "zoho-not-configured": "Zoho connect isn't set up on this server yet.",
+  "hubspot-declined": "HubSpot connection was cancelled.",
+  "zoho-declined": "Zoho connection was cancelled.",
+  "hubspot-invalid-state": "That HubSpot connection link had expired — please try connecting again.",
+  "zoho-invalid-state": "That Zoho connection link had expired — please try connecting again.",
+  "hubspot-connect-failed": "Could not finish connecting to HubSpot. Please try again.",
+  "zoho-connect-failed": "Could not finish connecting to Zoho. Please try again.",
+};
 
 const CAN_MANAGE = ["OWNER", "ADMIN"];
 
@@ -36,14 +56,36 @@ export default function IntegrationsPage() {
   const [endpoints, setEndpoints] = useState<Endpoint[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [targets, setTargets] = useState<Record<string, TargetField[]>>({});
+  const [oauthConnections, setOauthConnections] = useState<OAuthConnection[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<Integration | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Both read once from the OAuth callback redirect's query params (see
+  // /api/integrations/oauth/{hubspot,zoho}/callback) via a lazy initializer
+  // rather than an effect, so there is no setState call inside a useEffect
+  // body to trigger the cascading-render lint rule. The query string itself
+  // is stripped from the URL in a separate, state-free effect below.
+  const [error, setError] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const oauthError = new URLSearchParams(window.location.search).get("oauthError");
+    return oauthError ? OAUTH_ERROR_MESSAGES[oauthError] ?? "Something went wrong connecting that CRM." : null;
+  });
+  const [notice, setNotice] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const connected = new URLSearchParams(window.location.search).get("connected");
+    return connected ? `Connected to ${connected === "hubspot" ? "HubSpot" : "Zoho CRM"}.` : null;
+  });
 
   const load = useCallback(() => {
-    api
-      .get<{ endpoints: Endpoint[]; receipts: Receipt[]; targets: Record<string, TargetField[]> }>("/api/org/inbound")
-      .then((r) => { setEndpoints(r.endpoints); setReceipts(r.receipts); setTargets(r.targets); })
+    Promise.all([
+      api.get<{ endpoints: Endpoint[]; receipts: Receipt[]; targets: Record<string, TargetField[]> }>("/api/org/inbound"),
+      api.get<{ connections: OAuthConnection[] }>("/api/integrations/oauth").catch(() => ({ connections: [] })),
+    ])
+      .then(([inbound, oauth]) => {
+        setEndpoints(inbound.endpoints);
+        setReceipts(inbound.receipts);
+        setTargets(inbound.targets);
+        setOauthConnections(oauth.connections);
+      })
       .catch(() => setEndpoints([]))
       .finally(() => setLoading(false));
   }, []);
@@ -52,8 +94,22 @@ export default function IntegrationsPage() {
     load();
   }, [load]);
 
-  // A platform counts as connected when it has a connection carrying its
-  // name — created by the Connect button below, so the two stay in step.
+  // Strips the OAuth callback's query params once they've been read above,
+  // so refreshing the page doesn't re-show the banner. No React state is
+  // touched here — just the URL — so this doesn't trip the "no setState in
+  // an effect" rule.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("connected") && !params.has("oauthError")) return;
+    params.delete("connected");
+    params.delete("oauthError");
+    const rest = params.toString();
+    window.history.replaceState(null, "", rest ? `?${rest}` : window.location.pathname);
+  }, []);
+
+  // A webhook platform counts as connected when it has an inbound
+  // connection carrying its name — created by the Connect button below, so
+  // the two stay in step.
   const connectedBySlug = useMemo(() => {
     const map = new Map<string, Endpoint>();
     for (const ep of endpoints) {
@@ -62,6 +118,12 @@ export default function IntegrationsPage() {
     }
     return map;
   }, [endpoints]);
+
+  const oauthByProvider = useMemo(() => {
+    const map = new Map<string, OAuthConnection>();
+    for (const c of oauthConnections) map.set(c.provider, c);
+    return map;
+  }, [oauthConnections]);
 
   return (
     <div className="space-y-6">
@@ -79,6 +141,12 @@ export default function IntegrationsPage() {
         </CardBody></Card>
       )}
 
+      {notice && (
+        <Card><CardBody className="flex items-center justify-between gap-3 text-sm text-success">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="text-xs text-ink-soft hover:underline">Dismiss</button>
+        </CardBody></Card>
+      )}
       {error && <Card><CardBody className="text-sm text-error">{error}</CardBody></Card>}
 
       {loading ? (
@@ -93,7 +161,9 @@ export default function IntegrationsPage() {
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {items.map((i) => {
                   const ep = connectedBySlug.get(i.slug);
-                  const live = ep?.active;
+                  const oauth = i.oauthProvider ? oauthByProvider.get(i.oauthProvider) : undefined;
+                  const live = ep?.active || Boolean(oauth);
+                  const setUp = Boolean(ep) || Boolean(oauth);
                   return (
                     <button
                       key={i.slug}
@@ -107,13 +177,13 @@ export default function IntegrationsPage() {
                           <Badge tone="neutral">Built in</Badge>
                         ) : live ? (
                           <Badge tone="success">Live</Badge>
-                        ) : ep ? (
+                        ) : setUp ? (
                           <Badge tone="warning">Set up</Badge>
                         ) : null}
                       </div>
                       <p className="mt-1 flex-1 text-xs text-ink-soft">{i.summary}</p>
                       <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-blue">
-                        {ep ? "Open" : i.kind === "builtin" ? "Use it" : "Connect"} <ArrowRight className="h-3 w-3" />
+                        {setUp ? "Open" : i.kind === "builtin" ? "Use it" : "Connect"} <ArrowRight className="h-3 w-3" />
                       </span>
                     </button>
                   );
@@ -144,6 +214,7 @@ export default function IntegrationsPage() {
         <IntegrationModal
           integration={open}
           endpoint={connectedBySlug.get(open.slug) ?? null}
+          oauthConnection={open.oauthProvider ? oauthByProvider.get(open.oauthProvider) ?? null : null}
           receipts={receipts}
           targets={targets}
           canManage={canManage}
@@ -156,11 +227,137 @@ export default function IntegrationsPage() {
   );
 }
 
+// The one-click OAuth section shown above the webhook steps for platforms
+// that have oauthProvider set (HubSpot, Zoho). Pulls contacts via their API
+// instead of waiting for a push, so it works on every plan — see the
+// comment at the top of src/lib/hubspot-oauth.ts for why this exists
+// alongside the webhook route rather than instead of it.
+function OAuthConnectSection({
+  integration, connection, canManage, onChanged, onError,
+}: {
+  integration: Integration;
+  connection: OAuthConnection | null;
+  canManage: boolean;
+  onChanged: () => void;
+  onError: (s: string | null) => void;
+}) {
+  const [syncing, setSyncing] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [lastResult, setLastResult] = useState<string | null>(null);
+  const provider = integration.oauthProvider!;
+  const label = provider === "HUBSPOT" ? "HubSpot" : "Zoho CRM";
+
+  async function sync() {
+    setSyncing(true);
+    setLastResult(null);
+    onError(null);
+    try {
+      const r = await api.post<{ created: number; skipped: number; limited: boolean; fetched: number }>(
+        `/api/integrations/oauth/${provider.toLowerCase()}/sync`,
+        {}
+      );
+      setLastResult(
+        `Checked ${r.fetched} contact${r.fetched === 1 ? "" : "s"} — created ${r.created}, already had ${r.skipped}.` +
+          (r.limited ? " Stopped early: you are at your plan's customer limit." : "")
+      );
+      onChanged();
+    } catch (e) {
+      onError(e instanceof ApiError ? e.message : "Sync failed.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function disconnect() {
+    setDisconnecting(true);
+    onError(null);
+    try {
+      await api.post(`/api/integrations/oauth/${provider.toLowerCase()}/disconnect`, {});
+      onChanged();
+    } catch (e) {
+      onError(e instanceof ApiError ? e.message : "Could not disconnect.");
+    } finally {
+      setDisconnecting(false);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-blue/30 bg-blue/5 p-3">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-blue">Recommended: one-click connect</p>
+      {connection ? (
+        <div className="space-y-2">
+          <p className="text-sm text-ink">
+            Connected{connection.accountLabel ? <> as <span className="font-medium">{connection.accountLabel}</span></> : ""}.
+          </p>
+          <p className="text-xs text-ink-soft">
+            {connection.lastSyncedAt
+              ? `Last synced ${new Date(connection.lastSyncedAt).toLocaleString()}.`
+              : "Not synced yet — click Sync now to bring in contacts as customers."}
+          </p>
+          {connection.lastSyncError && (
+            <p className="flex items-start gap-1.5 text-xs text-error">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Last sync failed: {connection.lastSyncError}
+            </p>
+          )}
+          {lastResult && <p className="text-xs text-ink">{lastResult}</p>}
+          <div className="flex gap-2 pt-1">
+            <Button size="sm" onClick={sync} disabled={!canManage || syncing}>
+              <RefreshCw className={`mr-1 h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} /> {syncing ? "Syncing…" : "Sync now"}
+            </Button>
+            <Button size="sm" variant="outline" onClick={disconnect} disabled={!canManage || disconnecting}>
+              <Unplug className="mr-1 h-3.5 w-3.5" /> {disconnecting ? "Disconnecting…" : "Disconnect"}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm text-ink-soft">
+            Authorize DuesPilot in {label} and we pull contacts in as customers — works on every {label} plan,
+            no webhook or workflow to build.
+          </p>
+          {canManage ? (
+            // A plain anchor, not Button's href (which renders a Next
+            // <Link> and may prefetch this route) — this is a GET redirect
+            // straight to the provider's consent screen, the same way the
+            // existing Google sign-in link in LoginForm.tsx does it.
+            <a
+              href={`/api/integrations/oauth/${provider.toLowerCase()}/start`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm shadow-blue/20 hover:bg-[#1d4ed8]"
+            >
+              <Plug className="h-3.5 w-3.5" /> Connect to {label}
+            </a>
+          ) : (
+            <p className="text-xs text-ink-soft">Only the account owner or an admin can connect this.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdvancedWebhookDisclosure({ children }: { children: React.ReactNode }) {
+  const [openSection, setOpenSection] = useState(false);
+  return (
+    <div className="border-t border-border pt-3">
+      <button
+        type="button"
+        onClick={() => setOpenSection((v) => !v)}
+        className="flex w-full items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-soft"
+      >
+        Advanced: push data via webhook instead
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openSection ? "rotate-180" : ""}`} />
+      </button>
+      {openSection && <div className="mt-3 space-y-4">{children}</div>}
+    </div>
+  );
+}
+
 function IntegrationModal({
-  integration, endpoint, receipts, targets, canManage, onClose, onChanged, onError,
+  integration, endpoint, oauthConnection, receipts, targets, canManage, onClose, onChanged, onError,
 }: {
   integration: Integration;
   endpoint: Endpoint | null;
+  oauthConnection: OAuthConnection | null;
   receipts: Receipt[];
   targets: Record<string, TargetField[]>;
   canManage: boolean;
@@ -225,6 +422,166 @@ function IntegrationModal({
     }
   }
 
+  const inboundSteps = (
+    <>
+      {!endpoint ? (
+        <>
+          {/* Shown before connecting too, so the steps involved are
+              visible while deciding rather than only afterwards. */}
+          <div>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+              What you will do in {integration.name}
+            </p>
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-soft">
+              {integration.steps.map((s, i) => (
+                <li key={i}>
+                  {s.text}
+                  {s.note && <span className="block text-xs">{s.note}</span>}
+                </li>
+              ))}
+            </ol>
+          </div>
+          <p className="rounded-lg bg-bg p-3 text-xs text-ink-soft">
+            Connecting creates a URL that only this account can receive on. Nothing is created from what
+            arrives until you have seen a real payload and mapped its fields, so a test call cannot fill
+            your account with half-formed records.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button onClick={connect} disabled={!canManage || creating}>
+              {creating ? "Setting up…" : <><Plug className="mr-1 h-4 w-4" /> Connect {integration.name}</>}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">Your URL</p>
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-bg p-2.5">
+              <code className="min-w-0 flex-1 break-all font-mono text-xs text-ink">{url}</code>
+              <button
+                type="button"
+                onClick={() => navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue hover:underline"
+              >
+                {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+              In {integration.name}
+            </p>
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-soft">
+              {integration.steps.map((s, i) => (
+                <li key={i}>
+                  {s.text}
+                  {s.note && <span className="block text-xs">{s.note}</span>}
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="rounded-lg border border-border p-3">
+            {!latest && paths.length === 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm text-ink-soft">
+                  <span className="font-medium text-ink">Waiting for the first payload.</span> Once{" "}
+                  {integration.name} sends one, its fields appear here and you can point them at ours.
+                </p>
+                <p className="text-xs text-ink-soft">
+                  Do not want to wait? Paste an example of what {integration.name} sends — their docs or
+                  test screen usually show it — and map it now, so the connection works from the first
+                  real record.
+                </p>
+                <textarea
+                  value={pasted}
+                  onChange={(e) => { setPasted(e.target.value); setPasteError(null); }}
+                  onBlur={() => {
+                    if (!pasted.trim()) return;
+                    try { JSON.parse(pasted); setPasteError(null); }
+                    catch { setPasteError("That is not valid JSON — paste the whole payload, including the outer { }."); }
+                  }}
+                  rows={4}
+                  aria-label="Example payload"
+                  placeholder={'{ "properties": { "company": "Acme Traders" } }'}
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                />
+                {pasteError && <p className="text-xs text-error">{pasteError}</p>}
+              </div>
+            ) : (
+              <>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-ink">
+                    Map the fields
+                    {!latest && <span className="ml-2 text-xs font-normal text-ink-soft">from your pasted example</span>}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setMap(guessMapping(endpoint.entity, paths))}
+                    className="text-xs font-semibold text-blue hover:underline"
+                  >
+                    Guess for me
+                  </button>
+                </div>
+                <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                  {fieldList.map((t) => {
+                    const chosen = map[t.key] ?? "";
+                    const sample = paths.find((p) => p.path === chosen)?.sample;
+                    return (
+                      <div key={t.key} className="flex items-center justify-between gap-2">
+                        {/* min-w-0 + truncate so a long sample value shrinks
+                            instead of pushing the dropdown onto its own line
+                            and misaligning the column. */}
+                        <span className="flex min-w-0 items-baseline gap-2 text-sm text-ink">
+                          <span className="shrink-0">
+                            {t.label}
+                            {t.required && <span className="ml-0.5 text-error">*</span>}
+                          </span>
+                          {sample && <span className="truncate font-mono text-xs text-ink-soft">{sample}</span>}
+                        </span>
+                        <select
+                          value={chosen}
+                          onChange={(e) => setMap((m) => ({ ...m, [t.key]: e.target.value }))}
+                          aria-label={`Field for ${t.label}`}
+                          className="w-52 shrink-0 rounded-lg border border-border bg-surface px-2 py-1 text-sm text-ink"
+                        >
+                          <option value="">— not mapped —</option>
+                          {paths.map((p) => <option key={p.path} value={p.path}>{p.path}</option>)}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+                {missing.length > 0 && (
+                  <p className="mt-2 text-xs text-warning">
+                    {missing.join(" and ")} still unmapped — without {missing.length === 1 ? "it" : "them"} every
+                    payload would be rejected.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link href="/dashboard/settings/developers" className="inline-flex items-center gap-1 text-xs text-blue hover:underline">
+              Payload history and advanced settings <ExternalLink className="h-3 w-3" />
+            </Link>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={onClose}>Close</Button>
+              {paths.length > 0 && (
+                <Button onClick={() => saveMapping(true)} disabled={saving || missing.length > 0 || !canManage}>
+                  {saving ? "Saving…" : endpoint.active ? "Save" : "Save and go live"}
+                </Button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+
   return (
     <Modal open onClose={onClose} title={integration.name}>
       <div className="space-y-4">
@@ -268,166 +625,21 @@ function IntegrationModal({
           </>
         )}
 
+        {integration.oauthProvider && (
+          <OAuthConnectSection
+            integration={integration}
+            connection={oauthConnection}
+            canManage={canManage}
+            onChanged={onChanged}
+            onError={onError}
+          />
+        )}
+
         {integration.kind === "inbound" && (
-          <>
-            {!endpoint ? (
-              <>
-                {/* Shown before connecting too, so the steps involved are
-                    visible while deciding rather than only afterwards. */}
-                <div>
-                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                    What you will do in {integration.name}
-                  </p>
-                  <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-soft">
-                    {integration.steps.map((s, i) => (
-                      <li key={i}>
-                        {s.text}
-                        {s.note && <span className="block text-xs">{s.note}</span>}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-                <p className="rounded-lg bg-bg p-3 text-xs text-ink-soft">
-                  Connecting creates a URL that only this account can receive on. Nothing is created from what
-                  arrives until you have seen a real payload and mapped its fields, so a test call cannot fill
-                  your account with half-formed records.
-                </p>
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={onClose}>Cancel</Button>
-                  <Button onClick={connect} disabled={!canManage || creating}>
-                    {creating ? "Setting up…" : <><Plug className="mr-1 h-4 w-4" /> Connect {integration.name}</>}
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">Your URL</p>
-                  <div className="flex flex-wrap items-center gap-2 rounded-lg bg-bg p-2.5">
-                    <code className="min-w-0 flex-1 break-all font-mono text-xs text-ink">{url}</code>
-                    <button
-                      type="button"
-                      onClick={() => navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })}
-                      className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue hover:underline"
-                    >
-                      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copied ? "Copied" : "Copy"}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">
-                    In {integration.name}
-                  </p>
-                  <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-soft">
-                    {integration.steps.map((s, i) => (
-                      <li key={i}>
-                        {s.text}
-                        {s.note && <span className="block text-xs">{s.note}</span>}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-
-                <div className="rounded-lg border border-border p-3">
-                  {!latest && paths.length === 0 ? (
-                    <div className="space-y-2">
-                      <p className="text-sm text-ink-soft">
-                        <span className="font-medium text-ink">Waiting for the first payload.</span> Once{" "}
-                        {integration.name} sends one, its fields appear here and you can point them at ours.
-                      </p>
-                      <p className="text-xs text-ink-soft">
-                        Do not want to wait? Paste an example of what {integration.name} sends — their docs or
-                        test screen usually show it — and map it now, so the connection works from the first
-                        real record.
-                      </p>
-                      <textarea
-                        value={pasted}
-                        onChange={(e) => { setPasted(e.target.value); setPasteError(null); }}
-                        onBlur={() => {
-                          if (!pasted.trim()) return;
-                          try { JSON.parse(pasted); setPasteError(null); }
-                          catch { setPasteError("That is not valid JSON — paste the whole payload, including the outer { }."); }
-                        }}
-                        rows={4}
-                        aria-label="Example payload"
-                        placeholder={'{ "properties": { "company": "Acme Traders" } }'}
-                        className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
-                      />
-                      {pasteError && <p className="text-xs text-error">{pasteError}</p>}
-                    </div>
-                  ) : (
-                    <>
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-medium text-ink">
-                          Map the fields
-                          {!latest && <span className="ml-2 text-xs font-normal text-ink-soft">from your pasted example</span>}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setMap(guessMapping(endpoint.entity, paths))}
-                          className="text-xs font-semibold text-blue hover:underline"
-                        >
-                          Guess for me
-                        </button>
-                      </div>
-                      <div className="max-h-64 space-y-1.5 overflow-y-auto">
-                        {fieldList.map((t) => {
-                          const chosen = map[t.key] ?? "";
-                          const sample = paths.find((p) => p.path === chosen)?.sample;
-                          return (
-                            <div key={t.key} className="flex items-center justify-between gap-2">
-                              {/* min-w-0 + truncate so a long sample value shrinks
-                                  instead of pushing the dropdown onto its own line
-                                  and misaligning the column. */}
-                              <span className="flex min-w-0 items-baseline gap-2 text-sm text-ink">
-                                <span className="shrink-0">
-                                  {t.label}
-                                  {t.required && <span className="ml-0.5 text-error">*</span>}
-                                </span>
-                                {sample && <span className="truncate font-mono text-xs text-ink-soft">{sample}</span>}
-                              </span>
-                              <select
-                                value={chosen}
-                                onChange={(e) => setMap((m) => ({ ...m, [t.key]: e.target.value }))}
-                                aria-label={`Field for ${t.label}`}
-                                className="w-52 shrink-0 rounded-lg border border-border bg-surface px-2 py-1 text-sm text-ink"
-                              >
-                                <option value="">— not mapped —</option>
-                                {paths.map((p) => <option key={p.path} value={p.path}>{p.path}</option>)}
-                              </select>
-                            </div>
-                          );
-                        })}
-                      </div>
-                      {missing.length > 0 && (
-                        <p className="mt-2 text-xs text-warning">
-                          {missing.join(" and ")} still unmapped — without {missing.length === 1 ? "it" : "them"} every
-                          payload would be rejected.
-                        </p>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Link href="/dashboard/settings/developers" className="inline-flex items-center gap-1 text-xs text-blue hover:underline">
-                    Payload history and advanced settings <ExternalLink className="h-3 w-3" />
-                  </Link>
-                  <div className="flex gap-2">
-                    <Button variant="outline" onClick={onClose}>Close</Button>
-                    {paths.length > 0 && (
-                      <Button onClick={() => saveMapping(true)} disabled={saving || missing.length > 0 || !canManage}>
-                        {saving ? "Saving…" : endpoint.active ? "Save" : "Save and go live"}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </>
-            )}
-          </>
+          integration.oauthProvider ? <AdvancedWebhookDisclosure>{inboundSteps}</AdvancedWebhookDisclosure> : inboundSteps
         )}
       </div>
     </Modal>
   );
 }
+

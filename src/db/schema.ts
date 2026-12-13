@@ -1367,3 +1367,52 @@ export const inboundReceipts = pgTable(
   },
   (t) => [index("inbound_receipts_endpoint_idx").on(t.endpointId, t.createdAt)]
 );
+
+// ---------------------------------------------------------------------------
+// OAuth CRM connections — one-click "Connect to HubSpot/Zoho"
+// ---------------------------------------------------------------------------
+
+// Unlike inbound_endpoints (the other side pushes to a URL we hand out),
+// this is us pulling: the organization authorizes DuesPilot inside the CRM's
+// own consent screen, and we poll its contacts API from then on. Deliberately
+// a separate table and a separate flow rather than a variant of
+// inboundEndpoints — the two share nothing (no token-in-URL, no field
+// mapping UI, no webhook payloads) and conflating them would make both
+// harder to read.
+export const oauthProviderEnum = pgEnum("oauth_provider", ["HUBSPOT", "ZOHO"]);
+
+export const oauthConnections = pgTable(
+  "oauth_connections",
+  {
+    id: id(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id),
+    provider: oauthProviderEnum("provider").notNull(),
+    // Encrypted at rest (see src/lib/crypto.ts) — unlike an API key or a
+    // webhook signing secret, these cannot be one-way hashed: we need the
+    // plaintext back to call the provider's API on the organization's
+    // behalf.
+    accessToken: text("access_token").notNull(),
+    refreshToken: text("refresh_token").notNull(),
+    expiresAt: timestamp("expires_at").notNull(),
+    // What the connected account is called, shown in the UI so an owner can
+    // tell at a glance which HubSpot portal or Zoho org this is — e.g. a
+    // HubSpot portal ID, or a Zoho org name.
+    accountLabel: text("account_label"),
+    // Zoho's API lives on a different host per data center (.com/.in/.eu/…),
+    // decided at authorization time and required on every call after.
+    // Unused for HubSpot, which has one fixed API host.
+    apiDomain: text("api_domain"),
+    connectedByUserId: text("connected_by_user_id").references(() => users.id),
+    lastSyncedAt: timestamp("last_synced_at"),
+    lastSyncError: text("last_sync_error"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    // One connection per provider per org — connecting again replaces it
+    // rather than creating a second, ambiguous one.
+    uniqueIndex("oauth_connections_org_provider_idx").on(t.organizationId, t.provider),
+  ]
+);
