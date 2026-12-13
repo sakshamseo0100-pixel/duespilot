@@ -39,6 +39,15 @@ export type Integration = {
    * setups and for anyone already using one.
    */
   oauthProvider?: "HUBSPOT" | "ZOHO";
+  /**
+   * Marks the "Customer list from any CRM" entry as the single front door
+   * for bringing customer data in — CSV upload and CRM connect side by
+   * side, rather than someone having to find the right card among several.
+   * Rendered by ImportHubBody in the integrations page instead of the
+   * generic builtin numbered-steps body. See ImportHubBody for the CRM
+   * logos and import-type list this adds.
+   */
+  importHub?: boolean;
 };
 
 const PASTE_URL: SetupStep = {
@@ -179,11 +188,12 @@ export const INTEGRATIONS: Integration[] = [
   },
   {
     slug: "customer-list",
-    name: "Customer list from any CRM",
+    name: "Import customers",
     category: "CRM",
-    summary: "Export your contacts from HubSpot, Zoho or anywhere else and upload the file. No plan upgrade, nothing to connect.",
+    summary: "Bring your existing customer data into DuesPilot — upload a file or connect your CRM directly.",
     kind: "builtin",
     href: "/dashboard/customers/import",
+    importHub: true,
     steps: [
       { text: "In your CRM, export contacts or companies as CSV — every CRM can do this, including on free plans." },
       { text: "Upload it on the customer import screen." },

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Plug, Check, Copy, ArrowRight, Loader2, ExternalLink, AlertTriangle, RefreshCw, Unplug, ChevronDown,
+  UploadCloud, Building2, Receipt, Landmark, Users,
 } from "lucide-react";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -173,7 +174,9 @@ export default function IntegrationsPage() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="font-semibold text-ink">{i.name}</span>
-                        {i.kind === "builtin" ? (
+                        {i.importHub ? (
+                          <Badge tone="neutral">Universal import</Badge>
+                        ) : i.kind === "builtin" ? (
                           <Badge tone="neutral">Built in</Badge>
                         ) : live ? (
                           <Badge tone="success">Live</Badge>
@@ -221,6 +224,7 @@ export default function IntegrationsPage() {
           onClose={() => setOpen(null)}
           onChanged={load}
           onError={setError}
+          onSwitchTo={(slug) => setOpen(INTEGRATIONS.find((x) => x.slug === slug) ?? null)}
         />
       )}
     </div>
@@ -352,8 +356,164 @@ function AdvancedWebhookDisclosure({ children }: { children: React.ReactNode }) 
   );
 }
 
+// The CRM logos shown in the "Connect CRM" tile below. HubSpot/Zoho and
+// "Other CRM" (via the API/webhook card) actually work today; the rest are
+// listed so people searching for their own platform know it is on the
+// roadmap rather than wondering if DuesPilot even considered it, but are
+// not clickable yet.
+const CRM_PLATFORMS: { name: string; slug: string | null }[] = [
+  { name: "HubSpot", slug: "hubspot" },
+  { name: "Salesforce", slug: null },
+  { name: "Zoho", slug: "zoho" },
+  { name: "Freshsales", slug: null },
+  { name: "Pipedrive", slug: null },
+  { name: "LeadSquared", slug: null },
+  { name: "Other CRM", slug: "custom" },
+];
+
+const IMPORT_TYPES: { label: string; status: "Supported" | "If supplied"; href: string; icon: React.ElementType }[] = [
+  { label: "Customers / Contacts", status: "Supported", href: "/dashboard/customers/import", icon: Users },
+  { label: "Companies", status: "Supported", href: "/dashboard/customers/import", icon: Building2 },
+  { label: "Invoices / Outstanding balances", status: "If supplied", href: "/dashboard/invoices/import", icon: Receipt },
+  { label: "Payment history", status: "If supplied", href: "/dashboard/reconciliation/bank-import", icon: Landmark },
+];
+
+// The single front door for bringing customer data in: a file upload or a
+// CRM connection, side by side, plus what each route actually brings in —
+// rather than someone having to guess which of several cards is the right
+// one. Tapping a tile narrows to that path; "Back" returns to the menu.
+function ImportHubBody({ onSwitchTo, onClose }: { onSwitchTo: (slug: string) => void; onClose: () => void }) {
+  const [tab, setTab] = useState<"menu" | "csv" | "crm">("menu");
+
+  const Tiles = (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <button
+        type="button"
+        onClick={() => setTab("csv")}
+        className="flex flex-col items-center gap-2 rounded-xl border border-border bg-surface p-5 text-center transition hover:border-blue hover:shadow-sm"
+      >
+        <UploadCloud className="h-6 w-6 text-ink-soft" />
+        <span className="font-semibold text-ink">Excel / CSV</span>
+        <span className="text-xs text-ink-soft">Upload a file</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setTab("crm")}
+        className="flex flex-col items-center gap-2 rounded-xl border border-border bg-surface p-5 text-center transition hover:border-blue hover:shadow-sm"
+      >
+        <Plug className="h-6 w-6 text-ink-soft" />
+        <span className="font-semibold text-ink">Connect CRM</span>
+        <span className="text-xs text-ink-soft">API / OAuth</span>
+      </button>
+    </div>
+  );
+
+  if (tab === "csv") {
+    return (
+      <div className="space-y-4">
+        {Tiles}
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">What would you like to import?</p>
+          <div className="space-y-1.5">
+            {IMPORT_TYPES.map((t) => (
+              <Link
+                key={t.label}
+                href={t.href}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 transition hover:border-blue hover:bg-bg"
+              >
+                <span className="flex items-center gap-2 text-sm text-ink">
+                  <t.icon className="h-4 w-4 text-ink-soft" /> {t.label}
+                </span>
+                <span className="flex items-center gap-2 text-xs text-ink-soft">
+                  <Badge tone={t.status === "Supported" ? "success" : "neutral"}>{t.status}</Badge>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+        <div className="flex justify-between">
+          <Button variant="outline" onClick={() => setTab("menu")}>Back</Button>
+          <Button variant="outline" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (tab === "crm") {
+    return (
+      <div className="space-y-4">
+        {Tiles}
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">Supported CRM platforms</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {CRM_PLATFORMS.map((p) =>
+              p.slug ? (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => onSwitchTo(p.slug!)}
+                  className="rounded-lg border border-border bg-surface px-3 py-2 text-center text-sm font-medium text-ink transition hover:border-blue hover:bg-bg"
+                >
+                  {p.name}
+                </button>
+              ) : (
+                <div
+                  key={p.name}
+                  className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-border px-3 py-2 text-center opacity-60"
+                >
+                  <span className="text-sm font-medium text-ink">{p.name}</span>
+                  <span className="text-[10px] uppercase tracking-wide text-ink-soft">Coming soon</span>
+                </div>
+              )
+            )}
+          </div>
+          <p className="mt-2 text-xs text-ink-soft">
+            Don&apos;t see your CRM? &quot;Other CRM&quot; connects any platform that can call an API or send a
+            webhook — including ones not listed by name here.
+          </p>
+        </div>
+        <div className="flex justify-between">
+          <Button variant="outline" onClick={() => setTab("menu")}>Back</Button>
+          <Button variant="outline" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {Tiles}
+      <div>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">Supported CRM platforms</p>
+        <div className="flex flex-wrap gap-1.5">
+          {CRM_PLATFORMS.map((p) => (
+            <Badge key={p.name} tone={p.slug ? "neutral" : "neutral"}>{p.name}</Badge>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">What would you like to import?</p>
+        <div className="space-y-1.5">
+          {IMPORT_TYPES.map((t) => (
+            <div key={t.label} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+              <span className="flex items-center gap-2 text-sm text-ink">
+                <t.icon className="h-4 w-4 text-ink-soft" /> {t.label}
+              </span>
+              <Badge tone={t.status === "Supported" ? "success" : "neutral"}>{t.status}</Badge>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex justify-end">
+        <Button variant="outline" onClick={onClose}>Close</Button>
+      </div>
+    </div>
+  );
+}
+
 function IntegrationModal({
-  integration, endpoint, oauthConnection, receipts, targets, canManage, onClose, onChanged, onError,
+  integration, endpoint, oauthConnection, receipts, targets, canManage, onClose, onChanged, onError, onSwitchTo,
 }: {
   integration: Integration;
   endpoint: Endpoint | null;
@@ -364,6 +524,7 @@ function IntegrationModal({
   onClose: () => void;
   onChanged: () => void;
   onError: (s: string | null) => void;
+  onSwitchTo: (slug: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -594,9 +755,16 @@ function IntegrationModal({
           </p>
         )}
 
+        {/* The import front door gets its own richer body (upload + CRM
+            connect side by side) instead of the plain numbered-steps one
+            every other builtin card uses. */}
+        {integration.kind === "builtin" && integration.importHub && (
+          <ImportHubBody onSwitchTo={onSwitchTo} onClose={onClose} />
+        )}
+
         {/* Already part of the product — send them there rather than
             inventing a second way to do the same thing. */}
-        {integration.kind === "builtin" && (
+        {integration.kind === "builtin" && !integration.importHub && (
           <>
             <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-soft">
               {integration.steps.map((s, i) => (
