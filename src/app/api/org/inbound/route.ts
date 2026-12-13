@@ -5,6 +5,7 @@ import { eq, desc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_MANAGE_TEAM } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { generateInboundToken, targetsFor, type InboundEntity } from "@/lib/inbound";
+import { requireFeature } from "@/lib/subscription";
 
 const MAX_ENDPOINTS = 10;
 
@@ -13,6 +14,7 @@ export async function GET() {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_MANAGE_TEAM);
+    await requireFeature(user.organizationId, "CRM_INTEGRATIONS");
 
     const rows = await db
       .select()
@@ -58,6 +60,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_MANAGE_TEAM);
+    await requireFeature(user.organizationId, "CRM_INTEGRATIONS");
 
     const body = await req.json();
     const name = String(body.name ?? "").trim();

@@ -6,6 +6,7 @@ import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError } from "@/lib/api-helpers";
 import { parseStatementRows } from "@/lib/bank-statement";
 import { matchTransactions, type MatchCustomer } from "@/lib/bank-match";
+import { requireFeature } from "@/lib/subscription";
 
 // Preview is read-only: it parses the rows the browser extracted from the
 // statement file, matches them against this org's customers and open bills,
@@ -18,6 +19,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_WRITE);
+    await requireFeature(user.organizationId, "BANK_RECONCILIATION");
 
     const body = (await req.json()) as { rows?: unknown };
     if (!Array.isArray(body.rows)) throw new ValidationError("No statement rows were received.");

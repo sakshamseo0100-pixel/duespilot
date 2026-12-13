@@ -6,6 +6,7 @@ import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { sendEmail, emailConfigured } from "@/lib/email";
 import { buildReminderEmail } from "@/lib/reminder-engine";
+import { requireFeature } from "@/lib/subscription";
 
 // Manual "Send reminder now" — a one-off nudge for a single customer,
 // triggered from the Collections Worklist, independent of the daily
@@ -22,6 +23,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_WRITE);
+    await requireFeature(user.organizationId, "COLLECTIONS_WORKLIST");
 
     const body = await req.json();
     const customerId = String(body.customerId ?? "").trim();

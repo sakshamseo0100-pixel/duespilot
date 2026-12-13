@@ -46,6 +46,8 @@ export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
       "Manual payment recording",
       "Basic outstanding balance tracking",
       "Basic invoice status management",
+      "Customer risk score (basic)",
+      "Import customers from any file or platform",
     ],
   },
   STARTER: {
@@ -66,6 +68,8 @@ export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
       "Payment commitment tracking",
       "Basic receivables analytics",
       "Ageing reports",
+      "WhatsApp payment reminders",
+      "Bank statement import & reconciliation",
       "Limited AI insights (50 questions/month)",
     ],
   },
@@ -82,12 +86,17 @@ export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
     features: [
       "Everything in Starter",
       "Full AI insights and recommendations",
+      "Custom fields & saved views",
       "Advanced analytics",
       "Customer payment behaviour insights",
       "Advanced ageing reports",
       "Broken payment commitment detection",
       "Advanced follow-up workflows",
       "Advanced customer intelligence",
+      "Disputes management",
+      "Collections worklist",
+      "One-click CRM connect (HubSpot, Zoho)",
+      "Public API & outbound webhooks",
       "Full platform feature access",
     ],
   },
@@ -147,7 +156,13 @@ export type FeatureKey =
   | "CUSTOMER_INTELLIGENCE"
   | "FOLLOWUP_AUTOMATION"
   | "ADVANCED_INVOICE_MANAGEMENT"
-  | "CUSTOM_FIELDS";
+  | "CUSTOM_FIELDS"
+  | "WHATSAPP_REMINDERS"
+  | "BANK_RECONCILIATION"
+  | "DISPUTES_MANAGEMENT"
+  | "COLLECTIONS_WORKLIST"
+  | "DEVELOPER_API"
+  | "CRM_INTEGRATIONS";
 
 export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: string; enforced: boolean }> = {
   CUSTOM_FIELDS: {
@@ -180,6 +195,36 @@ export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: s
     label: "Advanced invoice management",
     description: "Extended invoice workflow tooling.",
     enforced: false,
+  },
+  WHATSAPP_REMINDERS: {
+    label: "WhatsApp payment reminders",
+    description: "Send payment reminders and digests to customers over WhatsApp, not just email.",
+    enforced: true,
+  },
+  BANK_RECONCILIATION: {
+    label: "Bank statement import & reconciliation",
+    description: "Upload a bank statement and auto-match incoming payments against open invoices.",
+    enforced: true,
+  },
+  DISPUTES_MANAGEMENT: {
+    label: "Disputes management",
+    description: "Log, track and resolve customer-raised invoice disputes.",
+    enforced: true,
+  },
+  COLLECTIONS_WORKLIST: {
+    label: "Collections worklist",
+    description: "A prioritised, actionable worklist of overdue accounts to work through.",
+    enforced: true,
+  },
+  DEVELOPER_API: {
+    label: "Public API & outbound webhooks",
+    description: "Create API keys and outbound webhook subscriptions to integrate DuesPilot with other systems.",
+    enforced: true,
+  },
+  CRM_INTEGRATIONS: {
+    label: "CRM connect & inbound integrations",
+    description: "One-click OAuth connect to HubSpot/Zoho and inbound webhook endpoints for other platforms.",
+    enforced: true,
   },
 };
 

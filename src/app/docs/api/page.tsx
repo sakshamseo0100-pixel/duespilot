@@ -60,7 +60,11 @@ export default function ApiDocsPage() {
           <Link href="/dashboard/settings/developers" className="font-medium text-blue hover:underline">
             Settings → API &amp; webhooks
           </Link>
-          .
+          . The API and outbound webhooks are a{" "}
+          <Link href="/pricing" className="font-medium text-blue hover:underline">
+            Growth-plan
+          </Link>{" "}
+          feature.
         </p>
 
         <H2 id="auth">Authentication</H2>

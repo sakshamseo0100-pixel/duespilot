@@ -28,13 +28,25 @@ export default function DisputesPage() {
   const [loading, setLoading] = useState(true);
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
   const [addOpen, setAddOpen] = useState(false);
+  const [planLocked, setPlanLocked] = useState<string | null>(null);
 
+  function fetchDisputes() {
+    return api
+      .get<DisputeRow[]>("/api/disputes")
+      .then(setDisputes)
+      .catch((err) => {
+        if (err instanceof ApiError && err.body?.code === "FEATURE_NOT_AVAILABLE") {
+          setPlanLocked(err.message);
+        }
+      })
+      .finally(() => setLoading(false));
+  }
   function load() {
     setLoading(true);
-    api.get<DisputeRow[]>("/api/disputes").then(setDisputes).finally(() => setLoading(false));
+    fetchDisputes();
   }
   useEffect(() => {
-    api.get<DisputeRow[]>("/api/disputes").then((rows) => { setDisputes(rows); setLoading(false); });
+    fetchDisputes();
   }, []);
 
   async function setStatus(id: string, status: string) {
@@ -44,6 +56,16 @@ export default function DisputesPage() {
     } catch {
       /* surfaced via reload no-op */
     }
+  }
+
+  if (!loading && planLocked) {
+    return (
+      <Card className="p-8 text-center">
+        <h3 className="font-semibold text-ink">Disputes management is a Growth-plan feature</h3>
+        <p className="mt-1 text-sm text-ink-soft">{planLocked}</p>
+        <Button href="/dashboard/billing" size="sm" className="mt-4">Upgrade Plan</Button>
+      </Card>
+    );
   }
 
   return (

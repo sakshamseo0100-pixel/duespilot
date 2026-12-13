@@ -5,6 +5,7 @@ import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { applyAllocations } from "@/lib/payments";
+import { requireFeature } from "@/lib/subscription";
 
 // Booking the receipts the owner approved on the review screen.
 //
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_WRITE);
+    await requireFeature(user.organizationId, "BANK_RECONCILIATION");
 
     const body = (await req.json()) as { rows?: IncomingRow[] };
     const rows = body.rows ?? [];

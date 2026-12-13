@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser, requireRole, CAN_MANAGE_TEAM } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { rateLimit } from "@/lib/rate-limit";
+import { requireFeature } from "@/lib/subscription";
 import {
   sendWhatsAppTemplate,
   normalizeIndianMobile,
@@ -21,6 +22,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_MANAGE_TEAM);
+    await requireFeature(user.organizationId, "WHATSAPP_REMINDERS");
 
     // This endpoint sends a real message on someone else's infrastructure,
     // so it is worth a tighter limit than an ordinary write.

@@ -28,10 +28,19 @@ export default function CollectionsWorklistPage() {
   const [sendingFor, setSendingFor] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, string>>({});
   const [remindersEnabled, setRemindersEnabled] = useState<boolean | null>(null);
+  const [planLocked, setPlanLocked] = useState<string | null>(null);
 
   function load() {
     setLoading(true);
-    api.get<WorklistRow[]>("/api/collections/worklist").then(setRows).finally(() => setLoading(false));
+    api
+      .get<WorklistRow[]>("/api/collections/worklist")
+      .then(setRows)
+      .catch((err) => {
+        if (err instanceof ApiError && err.body?.code === "FEATURE_NOT_AVAILABLE") {
+          setPlanLocked(err.message);
+        }
+      })
+      .finally(() => setLoading(false));
     api
       .get<ReminderSettings>("/api/org/reminder-settings")
       .then((s) => setRemindersEnabled(s.remindersEmailEnabled))
@@ -55,6 +64,16 @@ export default function CollectionsWorklistPage() {
   }
 
   const filtered = tier === "All" ? rows : rows.filter((r) => r.riskTier === tier);
+
+  if (!loading && planLocked) {
+    return (
+      <Card className="p-8 text-center">
+        <h3 className="font-semibold text-ink">Collections worklist is a Growth-plan feature</h3>
+        <p className="mt-1 text-sm text-ink-soft">{planLocked}</p>
+        <Button href="/dashboard/billing" size="sm" className="mt-4">Upgrade Plan</Button>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-4">

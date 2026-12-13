@@ -9,6 +9,7 @@ import { encryptSecret, decryptSecret } from "@/lib/crypto";
 import { syncContactsAsCustomers, type NormalizedContact } from "@/lib/crm-sync";
 import * as hubspot from "@/lib/hubspot-oauth";
 import * as zoho from "@/lib/zoho-oauth";
+import { requireFeature } from "@/lib/subscription";
 
 // Pulls contacts from the connected CRM and creates any that are new here.
 // Safe to call repeatedly — src/lib/crm-sync.ts skips anything already
@@ -19,6 +20,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ provider: 
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_MANAGE_TEAM);
+    await requireFeature(user.organizationId, "CRM_INTEGRATIONS");
 
     const { provider: rawProvider } = await ctx.params;
     const provider = parseProvider(rawProvider);

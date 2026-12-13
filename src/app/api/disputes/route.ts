@@ -4,6 +4,7 @@ import { disputes, customers, invoices, users } from "@/db/schema";
 import { and, eq, desc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
+import { requireFeature } from "@/lib/subscription";
 
 const CATEGORIES = ["QUANTITY", "QUALITY", "RATE", "BILLING", "DAMAGE", "DELIVERY", "OTHER"] as const;
 
@@ -11,6 +12,7 @@ export async function GET(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    await requireFeature(user.organizationId, "DISPUTES_MANAGEMENT");
 
     const status = req.nextUrl.searchParams.get("status");
     const conditions = [eq(disputes.organizationId, user.organizationId)];
@@ -51,6 +53,7 @@ export async function POST(req: NextRequest) {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_WRITE);
+    await requireFeature(user.organizationId, "DISPUTES_MANAGEMENT");
 
     const body = await req.json();
     const fields: Record<string, string> = {};

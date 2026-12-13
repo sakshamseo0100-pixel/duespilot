@@ -155,7 +155,14 @@ export default function DevelopersPage() {
         </Link>
       </div>
 
-      {error && <Card><CardBody className="text-sm text-error">{error}</CardBody></Card>}
+      {error && (
+        <Card>
+          <CardBody className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-error">{error}</p>
+            <Button href="/dashboard/billing" size="sm">Upgrade Plan</Button>
+          </CardBody>
+        </Card>
+      )}
 
       {newKey && (
         <Card>

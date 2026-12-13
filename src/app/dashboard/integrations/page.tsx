@@ -25,6 +25,7 @@ type OAuthConnection = {
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   "not-authorized": "Only the account owner or an admin can connect a CRM.",
+  "plan-upgrade-required": "CRM connect is a Growth-plan feature. Upgrade your plan to connect HubSpot or Zoho.",
   "hubspot-not-configured": "HubSpot connect isn't set up on this server yet.",
   "zoho-not-configured": "Zoho connect isn't set up on this server yet.",
   "hubspot-declined": "HubSpot connection was cancelled.",

@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-helpers";
 import { fetchRiskInputsForOrg, computeRiskScore } from "@/lib/risk-score";
+import { requireFeature } from "@/lib/subscription";
 
 const TIER_ORDER: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 
@@ -16,6 +17,7 @@ export async function GET() {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+    await requireFeature(user.organizationId, "COLLECTIONS_WORKLIST");
 
     const custRows = await db
       .select({

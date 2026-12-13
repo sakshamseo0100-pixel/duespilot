@@ -12,7 +12,7 @@ import {
   aiUsageLog,
   subscriptionEvents,
 } from "@/db/schema";
-import { PLAN_CATALOG, type PlanKey, type AiAccessLevel, type FeatureKey } from "@/lib/plans";
+import { PLAN_CATALOG, FEATURE_CATALOG, type PlanKey, type AiAccessLevel, type FeatureKey } from "@/lib/plans";
 import { getActiveEntitlement } from "@/lib/admin";
 
 // What counts as an "active" invoice against the plan limit: not
@@ -106,6 +106,17 @@ export class AiAccessError extends Error {
   constructor(code: "AI_NOT_ON_PLAN" | "AI_ALLOWANCE_EXCEEDED", message: string) {
     super(message);
     this.code = code;
+  }
+}
+
+export class FeatureNotAvailableError extends Error {
+  code = "FEATURE_NOT_AVAILABLE" as const;
+  constructor(
+    public feature: FeatureKey,
+    public requiredPlan: PlanKey,
+    label: string
+  ) {
+    super(`${label} is not available on your current plan.`);
   }
 }
 
@@ -240,27 +251,48 @@ export async function getOrgSubscription(organizationId: string): Promise<OrgSub
   };
 }
 
-// Used by any page/route that gates one specific feature (today: the
-// Reports page's advanced-analytics section). Checks the purchased plan's
-// own feature access first (nothing here downgrades what a plan already
-// includes), then any active Super Admin grant.
-// Features that Growth and Custom include outright, rather than only
-// through a per-org entitlement override.
-const GROWTH_AND_ABOVE: FeatureKey[] = ["ADVANCED_ANALYTICS", "CUSTOM_FIELDS"];
+// Used by any page/route that gates one specific feature. Checks the
+// purchased plan's own feature access first (nothing here downgrades what a
+// plan already includes), then any active Super Admin grant.
+//
+// Each entry is the lowest plan that includes the feature outright, per the
+// plan catalog's own feature list (src/lib/plans.ts) — keep the two in sync.
+// A feature with no entry here is available on every plan (no gate).
+const PLAN_RANK: Record<PlanKey, number> = { FREE: 0, STARTER: 1, GROWTH: 2, CUSTOM: 3 };
+
+const FEATURE_MIN_PLAN: Partial<Record<FeatureKey, PlanKey>> = {
+  CUSTOM_FIELDS: "GROWTH",
+  ADVANCED_ANALYTICS: "GROWTH",
+  WHATSAPP_REMINDERS: "STARTER",
+  BANK_RECONCILIATION: "STARTER",
+  DISPUTES_MANAGEMENT: "GROWTH",
+  COLLECTIONS_WORKLIST: "GROWTH",
+  DEVELOPER_API: "GROWTH",
+  CRM_INTEGRATIONS: "GROWTH",
+};
 
 export async function hasFeature(organizationId: string, feature: FeatureKey): Promise<boolean> {
-  if (GROWTH_AND_ABOVE.includes(feature)) {
-    const sub = await getOrgSubscription(organizationId);
-    // Growth and Custom both include these per the plan catalog's own
-    // feature list.
-    if (sub.planKey === "GROWTH" || sub.planKey === "CUSTOM") return true;
-  }
+  const minPlan = FEATURE_MIN_PLAN[feature];
+  if (!minPlan) return true; // not gated by plan tier at all
+
+  const sub = await getOrgSubscription(organizationId);
+  if (PLAN_RANK[sub.planKey] >= PLAN_RANK[minPlan]) return true;
+
   const override = await getActiveEntitlement(organizationId);
   if (!override) return false;
-  if (override.grantedPlanEquivalent === "GROWTH" || override.grantedPlanEquivalent === "CUSTOM") {
-    if (GROWTH_AND_ABOVE.includes(feature)) return true;
-  }
+  const grantedPlan = override.grantedPlanEquivalent as PlanKey | null;
+  if (grantedPlan && PLAN_RANK[grantedPlan] >= PLAN_RANK[minPlan]) return true;
   return ((override.featureKeys ?? []) as FeatureKey[]).includes(feature);
+}
+
+// Call before letting a request through to a plan-gated feature. Throws
+// FeatureNotAvailableError (mirrors assertWithinLimit/requireAiAccess) so
+// api-helpers.ts can turn it into a structured 403 the UI recognizes.
+export async function requireFeature(organizationId: string, feature: FeatureKey): Promise<void> {
+  if (await hasFeature(organizationId, feature)) return;
+  const minPlan = FEATURE_MIN_PLAN[feature] ?? "GROWTH";
+  const label = FEATURE_CATALOG[feature]?.label ?? feature;
+  throw new FeatureNotAvailableError(feature, minPlan, label);
 }
 
 // Call before inserting `additional` more rows of the given resource.

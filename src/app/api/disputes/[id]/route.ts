@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { disputes, invoices } from "@/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
+import { requireFeature } from "@/lib/subscription";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { computeEffectiveStatus } from "@/lib/invoices";
 import { notify } from "@/lib/notifications";
@@ -17,6 +18,7 @@ export async function PATCH(
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_WRITE);
+    await requireFeature(user.organizationId, "DISPUTES_MANAGEMENT");
     const { id } = await params;
 
     const existingRows = await db

@@ -15,7 +15,12 @@ import { ApiError } from "@/lib/api-client";
 export function isLimitOrAiError(err: unknown): err is ApiError {
   if (!(err instanceof ApiError)) return false;
   const code = err.body?.code;
-  return code === "LIMIT_EXCEEDED" || code === "AI_NOT_ON_PLAN" || code === "AI_ALLOWANCE_EXCEEDED";
+  return (
+    code === "LIMIT_EXCEEDED" ||
+    code === "AI_NOT_ON_PLAN" ||
+    code === "AI_ALLOWANCE_EXCEEDED" ||
+    code === "FEATURE_NOT_AVAILABLE"
+  );
 }
 
 export function LimitReachedModal({ error, onClose }: { error: ApiError | null; onClose: () => void }) {
@@ -69,6 +74,33 @@ export function LimitReachedModal({ error, onClose }: { error: ApiError | null; 
                 View Pricing
               </Button>
             </div>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
+  if (code === "FEATURE_NOT_AVAILABLE") {
+    const requiredPlanName = error.body?.requiredPlanName as string | undefined;
+    return (
+      <Modal open onClose={onClose} title="Upgrade to unlock this">
+        <div className="space-y-4">
+          <p className="text-sm text-ink">{error.message}</p>
+          {requiredPlanName && (
+            <p className="text-sm text-ink-soft">
+              Available from the <strong className="text-ink">{requiredPlanName}</strong> plan.
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={onClose}>
+              Not now
+            </Button>
+            <Button href="/dashboard/billing" size="sm">
+              Upgrade Plan
+            </Button>
+            <Button href="/pricing" variant="ghost" size="sm">
+              View Pricing
+            </Button>
           </div>
         </div>
       </Modal>

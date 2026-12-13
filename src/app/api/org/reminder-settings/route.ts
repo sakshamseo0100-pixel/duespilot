@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_MANAGE_TEAM } from "@/lib/auth";
 import { errorResponse, ValidationError } from "@/lib/api-helpers";
 import { whatsappConfigured, whatsappSetupHint } from "@/lib/whatsapp";
+import { requireFeature } from "@/lib/subscription";
 
 export async function GET() {
   try {
@@ -99,9 +100,17 @@ export async function PATCH(req: NextRequest) {
       update.digestWeeklyEnabled = body.digestWeeklyEnabled;
     }
 
-    // WhatsApp reminders
-    for (const key of ["remindersWhatsappEnabled", "whatsappFallbackToEmail"] as const) {
-      if (typeof body[key] === "boolean") update[key] = body[key];
+    // WhatsApp reminders — gated: turning the channel ON is a plan feature,
+    // but turning it OFF (or touching the fallback-to-email toggle once
+    // already on) should never be blocked.
+    if (typeof body.remindersWhatsappEnabled === "boolean") {
+      if (body.remindersWhatsappEnabled) {
+        await requireFeature(user.organizationId, "WHATSAPP_REMINDERS");
+      }
+      update.remindersWhatsappEnabled = body.remindersWhatsappEnabled;
+    }
+    if (typeof body.whatsappFallbackToEmail === "boolean") {
+      update.whatsappFallbackToEmail = body.whatsappFallbackToEmail;
     }
 
     // Monthly ledger auto-share
