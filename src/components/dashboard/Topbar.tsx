@@ -374,6 +374,27 @@ function ThemeToggle() {
   );
 }
 
+// Settings is one of the most-visited pages, so it gets its own icon in the
+// top bar beside notifications instead of living only inside the account
+// menu. It stays highlighted while you're anywhere under /dashboard/settings.
+function SettingsButton() {
+  const pathname = usePathname();
+  const active = pathname?.startsWith("/dashboard/settings") ?? false;
+  return (
+    <Link
+      href="/dashboard/settings"
+      aria-label="Settings"
+      title="Settings"
+      aria-current={active ? "page" : undefined}
+      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-bg hover:text-ink ${
+        active ? "bg-bg text-ink" : "text-ink-soft"
+      }`}
+    >
+      <SettingsIcon className="h-5 w-5" />
+    </Link>
+  );
+}
+
 function ProfileMenu() {
   const router = useRouter();
   const user = useSession();
@@ -487,6 +508,7 @@ export function Topbar() {
             <Info className="h-3.5 w-3.5" /> Demo environment — sample data only
           </span>
           <ThemeToggle />
+          <SettingsButton />
           <NotificationsBell />
           <ProfileMenu />
         </div>
