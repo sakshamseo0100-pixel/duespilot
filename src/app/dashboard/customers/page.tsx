@@ -133,11 +133,14 @@ export default function CustomersPage() {
               <th className="px-4 py-3 text-right">Overdue</th>
               <th className="px-4 py-3 text-right">Outstanding</th>
               <th className="px-4 py-3">Risk</th>
+              {customDefs.map((f) => (
+                <th key={f.key} className="px-4 py-3">{f.label}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr><td colSpan={7} className="px-4 py-10 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" /></td></tr>
+              <tr><td colSpan={7 + customDefs.length} className="px-4 py-10 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" /></td></tr>
             )}
             {!loading && rows.map((c) => (
               <tr key={c.id} className="border-b border-border last:border-0 hover:bg-bg/40">
@@ -163,10 +166,13 @@ export default function CustomersPage() {
                     <p className="mt-1 text-xs font-medium text-error">Over credit limit</p>
                   )}
                 </td>
+                {customDefs.map((f) => (
+                  <td key={f.key} className="px-4 py-3 text-ink-soft">{c.customFields?.[f.key] || "—"}</td>
+                ))}
               </tr>
             ))}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-ink-soft">No customers found.</td></tr>
+              <tr><td colSpan={7 + customDefs.length} className="px-4 py-10 text-center text-sm text-ink-soft">No customers found.</td></tr>
             )}
           </tbody>
         </table>

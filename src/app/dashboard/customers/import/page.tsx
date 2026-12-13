@@ -93,36 +93,98 @@ export default function ImportCustomersPage() {
   const [summary, setSummary] = useState<{ totalRows: number; imported: number; skipped: number; results: RowResult[] } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const { defs: customDefs } = useCustomFields("CUSTOMER");
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+
+  // Shared by every input path (spreadsheet file, JSON file, pasted text) so
+  // the mapping step behaves identically regardless of where the rows came
+  // from — the point of "any platform, any format" is that it all lands in
+  // the same place from here.
+  function applyParsedRows(json: Record<string, unknown>[]) {
+    if (!json.length) {
+      setParseError("That didn't have any rows under its header line.");
+      return;
+    }
+    const hdrs = Array.from(json.reduce((set, row) => { Object.keys(row).forEach((k) => set.add(k)); return set; }, new Set<string>()));
+    setHeaders(hdrs);
+    setRawRows(json);
+    setMapping(guessMapping(hdrs));
+    setCustomMapping(
+      Object.fromEntries(
+        customDefs.map((d) => [d.key, hdrs.find((h) => norm(h) === norm(d.label)) ?? null])
+      )
+    );
+    setStep("map");
+  }
+
+  // Common wrapper keys platforms export JSON under, tried in order so a
+  // raw array isn't the only shape accepted (HubSpot/Zoho-style exports
+  // often nest the list one level down under "data", "results", etc.).
+  function unwrapJsonRecords(parsed: unknown): Record<string, unknown>[] | null {
+    if (Array.isArray(parsed)) return parsed as Record<string, unknown>[];
+    if (parsed && typeof parsed === "object") {
+      for (const key of ["data", "rows", "records", "results", "contacts", "customers", "items"]) {
+        const v = (parsed as Record<string, unknown>)[key];
+        if (Array.isArray(v)) return v as Record<string, unknown>[];
+      }
+    }
+    return null;
+  }
 
   function onFile(file: File) {
     setParseError(null);
     setFileName(file.name);
+    const isJson = /\.json$/i.test(file.name) || file.type === "application/json";
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
+        if (isJson) {
+          const parsed = JSON.parse(String(e.target?.result));
+          const records = unwrapJsonRecords(parsed);
+          if (!records) {
+            setParseError("That JSON file needs to be a list of records (or hold one under a \"data\"/\"records\" key).");
+            return;
+          }
+          applyParsedRows(records.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v ?? ""]))));
+          return;
+        }
         const wb = XLSX.read(e.target?.result, { type: "binary", raw: false });
         const sheet = wb.Sheets[wb.SheetNames[0]];
         if (!sheet) throw new Error("no sheet");
         const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
-        if (!json.length) {
-          setParseError("That file has no rows under its header line.");
-          return;
-        }
-        const hdrs = Object.keys(json[0]);
-        setHeaders(hdrs);
-        setRawRows(json);
-        setMapping(guessMapping(hdrs));
-        setCustomMapping(
-          Object.fromEntries(
-            customDefs.map((d) => [d.key, hdrs.find((h) => norm(h) === norm(d.label)) ?? null])
-          )
-        );
-        setStep("map");
+        applyParsedRows(json);
       } catch {
-        setParseError("Could not read this file. Upload a .csv or .xlsx exported from your CRM or accounting software.");
+        setParseError(
+          isJson
+            ? "Could not read that JSON file — check it is valid JSON."
+            : "Could not read this file. Any spreadsheet export works — .csv, .tsv, .xls, .xlsx or similar — or paste the data instead below."
+        );
       }
     };
-    reader.readAsBinaryString(file);
+    if (isJson) reader.readAsText(file);
+    else reader.readAsBinaryString(file);
+  }
+
+  // For data copied straight out of a spreadsheet, a CRM's own table view,
+  // or anywhere else that doesn't export a file — paste it in as text and
+  // skip the file step entirely. Tab-separated (the clipboard format every
+  // spreadsheet app uses) is tried first, falling back to comma-separated.
+  function onPaste() {
+    setParseError(null);
+    const text = pasteText.trim();
+    if (!text) { setParseError("Paste some rows first — the header line, then one row per line."); return; }
+    try {
+      // SheetJS auto-detects the delimiter (tab, comma, semicolon) when
+      // parsing a plain string, so pasted Excel/Sheets/CRM rows — tab or
+      // comma separated — both work without specifying one.
+      const wb = XLSX.read(text, { type: "string", raw: false });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+      setFileName("Pasted data");
+      applyParsedRows(json);
+    } catch {
+      setParseError("Could not make sense of that — paste the header row first, then one row of data per line.");
+    }
   }
 
   const mappedRows = rawRows.map((row, idx) => {
@@ -185,15 +247,47 @@ export default function ImportCustomersPage() {
             >
               <UploadCloud className="h-8 w-8 text-ink-soft" />
               <span className="font-semibold text-ink">Choose a file</span>
-              <span className="text-xs text-ink-soft">{fileName || "CSV or Excel (.csv, .xls, .xlsx)"}</span>
+              <span className="text-xs text-ink-soft">
+                {fileName || "Any spreadsheet export or JSON — .csv, .xls, .xlsx, .tsv, .json and more"}
+              </span>
             </button>
             <input
               ref={fileInput}
               type="file"
-              accept=".csv,.xls,.xlsx,text/csv"
+              accept=".csv,.tsv,.txt,.xls,.xlsx,.xlsm,.xlsb,.ods,.json,text/csv,application/json"
               className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ""; }}
             />
+
+            <div className="mt-4 text-center">
+              <button
+                type="button"
+                onClick={() => setPasteOpen((v) => !v)}
+                className="text-xs font-semibold text-blue hover:underline"
+              >
+                {pasteOpen ? "Hide paste option" : "No file handy? Paste the data instead"}
+              </button>
+            </div>
+
+            {pasteOpen && (
+              <div className="mt-3 space-y-2">
+                <textarea
+                  value={pasteText}
+                  onChange={(e) => setPasteText(e.target.value)}
+                  rows={6}
+                  placeholder={"Business name\tPhone\tCity\nAcme Traders\t9876543210\tPune"}
+                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
+                />
+                <p className="text-xs text-ink-soft">
+                  Copy rows straight out of Excel, Google Sheets, or any CRM&apos;s own table view (including the
+                  header row) and paste them here — tab or comma separated both work.
+                </p>
+                <div className="flex justify-end">
+                  <Button onClick={onPaste} disabled={!pasteText.trim()}>Use pasted data</Button>
+                </div>
+              </div>
+            )}
+
             <div className="mt-4 flex items-start gap-2 rounded-lg bg-bg p-3 text-xs text-ink-soft">
               <HelpCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <p>

@@ -125,6 +125,7 @@ export type CustomerRow = {
   riskTier: RiskTier;
   riskBreakdown: RiskBreakdown;
   riskFactors: RiskFactor[];
+  customFields?: Record<string, string | null>;
 };
 
 export type WorklistRow = {

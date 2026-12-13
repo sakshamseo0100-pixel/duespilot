@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { api, ApiError } from "@/lib/api-client";
+import { CustomFieldInputs, useCustomFields } from "@/components/dashboard/CustomFieldInputs";
 
 export type EditableCustomer = {
   businessName: string;
@@ -18,6 +19,7 @@ export type EditableCustomer = {
   paymentTermsDays: number;
   creditLimit: number | null;
   notes: string | null;
+  customFields?: Record<string, string | null>;
 };
 
 export function EditCustomerModal({
@@ -35,8 +37,14 @@ export function EditCustomerModal({
 }) {
   const [form, setForm] = useState<EditableCustomer | null>(customer);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const { defs: customDefs } = useCustomFields("CUSTOMER");
 
+  // Custom field values live on form.customFields rather than their own
+  // state, so re-syncing the form on open still only calls setState once —
+  // a second setState call here would trip the no-cascading-renders lint
+  // rule the rest of this codebase avoids via this same pattern.
   useEffect(() => {
     if (open) setForm(customer);
   }, [open, customer]);
@@ -47,10 +55,18 @@ export function EditCustomerModal({
     setForm((f) => (f ? { ...f, [key]: value } : f));
   }
 
+  const customValues = Object.fromEntries(
+    Object.entries(form.customFields ?? {}).map(([k, v]) => [k, v ?? ""])
+  );
+  function setCustomValue(key: string, value: string) {
+    setForm((f) => (f ? { ...f, customFields: { ...(f.customFields ?? {}), [key]: value } } : f));
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form) return;
     setError(null);
+    setFieldErrors({});
     setSubmitting(true);
     try {
       await api.patch(`/api/customers/${customerId}`, {
@@ -65,11 +81,13 @@ export function EditCustomerModal({
         paymentTermsDays: form.paymentTermsDays,
         creditLimit: form.creditLimit,
         notes: form.notes ?? "",
+        customFields: customValues,
       });
       onClose();
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save changes.");
+      if (err instanceof ApiError) { setError(err.message); setFieldErrors(err.fields ?? {}); }
+      else setError("Could not save changes.");
     } finally {
       setSubmitting(false);
     }
@@ -182,6 +200,12 @@ export function EditCustomerModal({
           />
         </label>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <CustomFieldInputs
+          defs={customDefs}
+          values={customValues}
+          errors={fieldErrors}
+          onChange={setCustomValue}
+        />
         <Button type="submit" className="w-full" disabled={submitting}>
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Changes"}
         </Button>
