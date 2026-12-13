@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowRight, CreditCard, Sparkles, Users, FileText, Loader2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, CreditCard, Sparkles, Users, FileText, Loader2 } from "lucide-react";
 import { Card, CardHeader, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
 import { api } from "@/lib/api-client";
 import { useSession } from "@/components/dashboard/SessionContext";
-import { PLAN_CATALOG, CUSTOM_PLAN_DISPLAY, nextPlanAbove, type PlanKey } from "@/lib/plans";
+import { PLAN_CATALOG, PLAN_ORDER, CUSTOM_PLAN_DISPLAY, type PlanKey } from "@/lib/plans";
 
 const CAN_MANAGE = ["OWNER", "ADMIN"];
 
@@ -37,8 +36,15 @@ type Subscription = {
   }[];
 };
 
-const DOWNGRADE_TARGETS: PlanKey[] = ["FREE", "STARTER", "GROWTH"];
 const PLAN_RANK: Record<PlanKey, number> = { FREE: 0, STARTER: 1, GROWTH: 2, CUSTOM: 3 };
+
+// Customer-facing billing only ever offers a move UP from the plan the org
+// is on today — see /api/subscription for the backend side of that same
+// rule. This is the single place that decides which plans are "eligible":
+// everything above the org's current rank, in order.
+function eligibleUpgrades(current: PlanKey): PlanKey[] {
+  return PLAN_ORDER.filter((p) => PLAN_RANK[p] > PLAN_RANK[current]);
+}
 
 function planName(key: PlanKey): string {
   return key === "CUSTOM" ? CUSTOM_PLAN_DISPLAY.name : PLAN_CATALOG[key].name;
@@ -54,9 +60,6 @@ export default function BillingPage() {
   const session = useSession();
   const [sub, setSub] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
-  const [downgradeTarget, setDowngradeTarget] = useState<PlanKey | null>(null);
-  const [downgrading, setDowngrading] = useState(false);
-  const [downgradeError, setDowngradeError] = useState<string | null>(null);
 
   function load() {
     api
@@ -76,25 +79,10 @@ export default function BillingPage() {
   }
 
   const canManage = CAN_MANAGE.includes(session.role);
-  const suggested = nextPlanAbove(sub.planKey);
+  const upgrades = eligibleUpgrades(sub.planKey);
   const overCustomerLimit = sub.usage.customers > sub.limits.customerLimit;
   const overInvoiceLimit = sub.usage.activeInvoices > sub.limits.invoiceLimit;
   const aiBlocked = sub.limits.aiAccess === "NONE";
-
-  async function confirmDowngrade() {
-    if (!downgradeTarget) return;
-    setDowngrading(true);
-    setDowngradeError(null);
-    try {
-      await api.post("/api/subscription", { planKey: downgradeTarget });
-      setDowngradeTarget(null);
-      load();
-    } catch (err) {
-      setDowngradeError(err instanceof Error ? err.message : "Could not change plan.");
-    } finally {
-      setDowngrading(false);
-    }
-  }
 
   return (
     <div className="space-y-6">
@@ -133,25 +121,46 @@ export default function BillingPage() {
           </div>
         </CardHeader>
         <CardBody className="flex flex-wrap gap-3">
-          {suggested && (
-            <Button href="/contact" variant="primary" size="sm">
-              Upgrade to {planName(suggested)} <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          )}
           <Button href="/pricing" variant="outline" size="sm">
             View Pricing
           </Button>
-          {canManage && sub.planKey !== "CUSTOM" && (
-            <div className="flex flex-wrap gap-2">
-              {DOWNGRADE_TARGETS.filter((p) => PLAN_RANK[p] < PLAN_RANK[sub.planKey]).map((p) => (
-                <Button key={p} variant="ghost" size="sm" onClick={() => setDowngradeTarget(p)}>
-                  Downgrade to {planName(p)}
-                </Button>
-              ))}
-            </div>
-          )}
         </CardBody>
       </Card>
+
+      {upgrades.length > 0 ? (
+        <div>
+          <h2 className="mb-3 text-sm font-semibold text-ink">
+            {sub.planKey === "FREE" ? "Available upgrades" : "Upgrade your plan"}
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {upgrades.map((p) =>
+              p === "CUSTOM" ? (
+                <CustomUpgradeCard key={p} />
+              ) : (
+                <UpgradePlanCard key={p} plan={PLAN_CATALOG[p]} canManage={canManage} />
+              )
+            )}
+          </div>
+        </div>
+      ) : (
+        <Card>
+          <CardHeader className="flex items-center justify-between">
+            <h2 className="font-semibold text-ink">You&rsquo;re on our top plan</h2>
+            <CreditCard className="h-4 w-4 text-ink-soft" />
+          </CardHeader>
+          <CardBody>
+            <p className="text-sm text-ink-soft">
+              Need a higher limit, a different AI allowance, or another change to your Custom plan?
+              Our team handles that directly.
+            </p>
+            {canManage && (
+              <Button href="/contact" variant="outline" size="sm" className="mt-3">
+                Contact Us
+              </Button>
+            )}
+          </CardBody>
+        </Card>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <UsageCard
@@ -214,53 +223,66 @@ export default function BillingPage() {
         )}
       </Card>
 
-      <Card>
-        <CardHeader className="flex items-center justify-between">
-          <h2 className="font-semibold text-ink">Need a higher volume or custom workflow?</h2>
-          <CreditCard className="h-4 w-4 text-ink-soft" />
-        </CardHeader>
-        <CardBody>
-          <p className="text-sm text-ink-soft">
-            The Custom plan covers higher customer/invoice volumes, a custom AI allowance, multiple
-            teams, custom workflows and dedicated onboarding.
-          </p>
-          <Button href="/contact" variant="outline" size="sm" className="mt-3">
-            Contact Sales
-          </Button>
-        </CardBody>
-      </Card>
-
-      <Modal open={downgradeTarget !== null} onClose={() => setDowngradeTarget(null)} title="Confirm downgrade">
-        {downgradeTarget && (
-          <div className="space-y-4">
-            <p className="text-sm text-ink-soft">
-              Downgrade from <strong className="text-ink">{planName(sub.planKey)}</strong> to{" "}
-              <strong className="text-ink">{planName(downgradeTarget)}</strong>?
-            </p>
-            {(sub.usage.customers > PLAN_CATALOG[downgradeTarget as Exclude<PlanKey, "CUSTOM">].customerLimit ||
-              sub.usage.activeInvoices > PLAN_CATALOG[downgradeTarget as Exclude<PlanKey, "CUSTOM">].invoiceLimit) && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-warning">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>
-                  Your current usage already exceeds {planName(downgradeTarget)}&rsquo;s limits. Nothing
-                  will be deleted, but you won&rsquo;t be able to add new customers or invoices until
-                  you&rsquo;re back within the new limits or upgrade again.
-                </span>
-              </div>
-            )}
-            {downgradeError && <p className="text-sm text-error">{downgradeError}</p>}
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setDowngradeTarget(null)}>
-                Cancel
-              </Button>
-              <Button size="sm" disabled={downgrading} onClick={confirmDowngrade}>
-                {downgrading ? "Changing…" : "Confirm downgrade"}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
+  );
+}
+
+function UpgradePlanCard({
+  plan,
+  canManage,
+}: {
+  plan: (typeof PLAN_CATALOG)[Exclude<PlanKey, "CUSTOM">];
+  canManage: boolean;
+}) {
+  return (
+    <Card className="flex flex-col p-5">
+      <p className="text-sm font-semibold text-ink">{plan.name}</p>
+      <p className="mt-1 text-xl font-bold text-ink">
+        ₹{plan.priceMonthlyInr.toLocaleString("en-IN")}
+        <span className="text-sm font-normal text-ink-soft">/month</span>
+      </p>
+      <p className="mt-1 text-xs text-ink-soft">
+        {plan.customerLimit} customers · {plan.invoiceLimit} invoices
+      </p>
+      <ul className="mt-3 flex-1 space-y-1.5">
+        {plan.features.slice(0, 4).map((f) => (
+          <li key={f} className="flex items-start gap-1.5 text-xs text-ink-soft">
+            <Check className="mt-0.5 h-3 w-3 shrink-0 text-blue" /> {f}
+          </li>
+        ))}
+      </ul>
+      {canManage && (
+        <Button href="/contact" variant="primary" size="sm" className="mt-4">
+          Upgrade to {plan.name} <ArrowRight className="h-3.5 w-3.5" />
+        </Button>
+      )}
+    </Card>
+  );
+}
+
+function CustomUpgradeCard() {
+  return (
+    <Card className="flex flex-col border-blue/30 bg-blue-light/30 p-5">
+      <p className="text-sm font-semibold text-ink">{CUSTOM_PLAN_DISPLAY.name}</p>
+      <p className="mt-1 text-xl font-bold text-ink">
+        From ₹{CUSTOM_PLAN_DISPLAY.fromPriceMonthlyInr.toLocaleString("en-IN")}
+        <span className="text-sm font-normal text-ink-soft">/month</span>
+      </p>
+      <p className="mt-1 text-xs text-ink-soft">
+        From {CUSTOM_PLAN_DISPLAY.fromCustomerLimit} customers · {CUSTOM_PLAN_DISPLAY.fromInvoiceLimit}{" "}
+        invoices
+      </p>
+      <ul className="mt-3 flex-1 space-y-1.5">
+        {CUSTOM_PLAN_DISPLAY.features.slice(0, 4).map((f) => (
+          <li key={f} className="flex items-start gap-1.5 text-xs text-ink-soft">
+            <Check className="mt-0.5 h-3 w-3 shrink-0 text-blue" /> {f}
+          </li>
+        ))}
+      </ul>
+      <Button href="/contact" variant="primary" size="sm" className="mt-4">
+        Contact Sales <ArrowRight className="h-3.5 w-3.5" />
+      </Button>
+    </Card>
   );
 }
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
+import { FestiveBanner } from "@/components/marketing/FestiveBanner";
 import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-IN" className="h-full antialiased">
       <body className="min-h-full flex flex-col bg-bg text-ink">
+        <FestiveBanner />
         <SiteHeader />
         <main className="flex-1">{children}</main>
         <SiteFooter />

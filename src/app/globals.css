@@ -27,6 +27,15 @@
      redefine under .dark without touching the public site or admin panel. */
   --color-surface: #ffffff;
   --color-surface-hover: #f1f5fb;
+
+  /* Festive (Christmas / New Year) accent palette — see src/lib/festive.ts
+     for when these are actually used. Deliberately muted/deep tones, not
+     bright primary red/green, so they read as a premium seasonal accent
+     rather than a children's-app decoration. Used sparingly: a banner, a
+     small badge, a thin accent border — never a full section background. */
+  --color-festive-green: #1b4332;
+  --color-festive-red: #9f1d35;
+  --color-festive-gold: #b8860b;
 }
 
 /* Dark mode is a class on a wrapper inside the dashboard layout (not on
@@ -51,6 +60,11 @@
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-error: #f87171;
+  /* Brighter than the light-mode values so the same accent stays readable
+     against the dashboard's dark surfaces. */
+  --color-festive-green: #4a9d79;
+  --color-festive-red: #e0637c;
+  --color-festive-gold: #d4af37;
 }
 
 @theme inline {
@@ -69,6 +83,9 @@
   --color-error: var(--color-error);
   --color-surface: var(--color-surface);
   --color-surface-hover: var(--color-surface-hover);
+  --color-festive-green: var(--color-festive-green);
+  --color-festive-red: var(--color-festive-red);
+  --color-festive-gold: var(--color-festive-gold);
   --font-sans: var(--font-app-sans);
 }
 

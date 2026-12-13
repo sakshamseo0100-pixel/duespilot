@@ -23,6 +23,8 @@ import { AlertCircle, Info } from "lucide-react";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { QuickRangePills } from "@/components/dashboard/QuickRangePills";
 import { timeOfDayGreeting, firstName } from "@/lib/utils";
+import { getFestiveSeason, FESTIVE_COPY } from "@/lib/festive";
+import { TreePine, Sparkles as SparklesIcon } from "lucide-react";
 
 type Summary = {
   totals: { totalOutstanding: number; overdueAmount: number; dueThisWeek: number; paidLast30Days: number };
@@ -93,6 +95,8 @@ export default function OverviewPage() {
     nowMs,
   });
   const isHealthy = alerts.length === 1 && alerts[0].id === "healthy";
+  const festiveSeason = getFestiveSeason();
+  const FestiveIcon = festiveSeason === "christmas" ? TreePine : SparklesIcon;
 
   return (
     <div className="space-y-6">
@@ -102,6 +106,15 @@ export default function OverviewPage() {
             {timeOfDayGreeting()}, {firstName(session.name)}! 👋
           </h2>
           <p className="text-sm text-ink-soft">Here&apos;s what&apos;s happening with your receivables today.</p>
+          {/* Small, temporary Christmas / New Year greeting — only shows
+              inside the configured festive window (src/lib/festive) and
+              reverts to nothing once that window passes. */}
+          {festiveSeason && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-festive-green dark:text-festive-gold">
+              <FestiveIcon className="h-3.5 w-3.5" />
+              {FESTIVE_COPY[festiveSeason].short}
+            </p>
+          )}
         </div>
         <QuickRangePills active={activePreset} onChange={applyQuickRange} />
       </div>

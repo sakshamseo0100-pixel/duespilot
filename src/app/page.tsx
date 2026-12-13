@@ -21,6 +21,7 @@ import { Card } from "@/components/ui/Card";
 import { DashboardMock } from "@/components/marketing/DashboardMock";
 import { Faq } from "@/components/marketing/Faq";
 import { HowItWorksTimeline } from "@/components/marketing/HowItWorksTimeline";
+import { FestiveCtaBadge } from "@/components/marketing/FestiveCtaBadge";
 
 export default function Home() {
   return (
@@ -362,6 +363,7 @@ export default function Home() {
       {/* Section 11: Final CTA */}
       <Section className="bg-gradient-to-br from-navy to-navy-dark text-white">
         <Container className="text-center">
+          <FestiveCtaBadge />
           <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
             Take Control of Your Outstanding Payments.
           </h2>

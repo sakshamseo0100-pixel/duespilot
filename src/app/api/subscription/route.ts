@@ -4,10 +4,7 @@ import { db } from "@/db";
 import { billingInvoices, subscriptionEvents } from "@/db/schema";
 import { getCurrentUser, requireRole, CAN_MANAGE_TEAM } from "@/lib/auth";
 import { errorResponse, ValidationError } from "@/lib/api-helpers";
-import { getOrgSubscription, changePlan, hasFeature } from "@/lib/subscription";
-import type { PlanKey } from "@/lib/plans";
-import { planDisplayName } from "@/lib/plans";
-import { notifyOrgManagers } from "@/lib/notifications";
+import { getOrgSubscription, hasFeature } from "@/lib/subscription";
 
 export async function GET() {
   try {
@@ -37,56 +34,31 @@ export async function GET() {
   }
 }
 
-const SELF_SERVICE_DOWNGRADE_TARGETS: PlanKey[] = ["FREE", "STARTER", "GROWTH"];
-
-// Self-serve downgrade only — no payment gateway is wired up yet, so moving
-// to a higher plan happens through Contact Sales + a platform admin (see
-// /api/platform/organizations/subscription). Downgrading never requires a
-// payment, so it's safe to do here directly. Nothing is ever deleted: a
-// downgrade just changes the limit an org is checked against going forward.
+// Customer-facing self-serve plan changes are downgrade-only by design —
+// there is no payment gateway wired up yet, so moving to a HIGHER plan
+// always goes through Contact Sales + a platform admin confirming payment
+// out of band (see /api/platform/organizations/subscription, which is the
+// only route that can move an org onto a higher plan).
+//
+// Downgrade used to be available here as a direct, in-app action. Product
+// decision: customers should never be offered a downgrade path from inside
+// their own billing page — if they want to move to a lower plan they talk
+// to us first. So this route no longer performs ANY plan change on behalf
+// of a customer, upgrade or downgrade. It is kept (rather than deleted) so
+// a POST here fails loudly and on purpose instead of 405ing with no
+// explanation, in case anything ever tries to call it again.
 export async function POST(req: NextRequest) {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     requireRole(user, CAN_MANAGE_TEAM);
+    // Touch the body so a malformed request still gets a clean 400 instead
+    // of masking the real reason behind a parse error.
+    await req.json().catch(() => ({}));
 
-    const body = await req.json();
-    const toPlanKey = String(body.planKey ?? "") as PlanKey;
-    if (!SELF_SERVICE_DOWNGRADE_TARGETS.includes(toPlanKey)) {
-      throw new ValidationError("Only Free, Starter or Growth can be selected here.");
-    }
-
-    const current = await getOrgSubscription(user.organizationId);
-    const rank: Record<PlanKey, number> = { FREE: 0, STARTER: 1, GROWTH: 2, CUSTOM: 3 };
-    if (rank[toPlanKey] > rank[current.planKey]) {
-      throw new ValidationError(
-        "Upgrading isn't self-serve yet — use the Upgrade button to contact our team."
-      );
-    }
-    if (toPlanKey === current.planKey) {
-      return NextResponse.json(current);
-    }
-
-    await changePlan({
-      organizationId: user.organizationId,
-      toPlanKey,
-      actorUserId: user.id,
-      eventType: "DOWNGRADE",
-      detail: `${user.name} <${user.email}> downgraded from ${current.planKey} to ${toPlanKey}.`,
-    });
-
-    const after = await getOrgSubscription(user.organizationId);
-
-    await notifyOrgManagers({
-      organizationId: user.organizationId,
-      type: "SUBSCRIPTION",
-      title: `Plan changed to ${planDisplayName(toPlanKey)}`,
-      body: `${user.name} changed the plan from ${planDisplayName(current.planKey)} to ${planDisplayName(toPlanKey)}.`,
-      link: "/dashboard/billing",
-      entityType: "Subscription",
-    });
-
-    return NextResponse.json(after);
+    throw new ValidationError(
+      "Plan changes aren't self-serve. To move to a higher plan, use Upgrade / Contact Sales below — our team will activate it. To move to a lower plan, contact support."
+    );
   } catch (err) {
     return errorResponse(err);
   }

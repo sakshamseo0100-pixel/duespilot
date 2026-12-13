@@ -24,12 +24,12 @@ import {
   LifeBuoy,
   Sparkles,
   Building2,
-  ChevronDown,
 } from "lucide-react";
 import { Sidebar } from "./Sidebar";
 import { useSession, initials, ROLE_LABELS } from "./SessionContext";
 import { useTheme } from "./ThemeProvider";
 import { api } from "@/lib/api-client";
+import { getFestiveSeason } from "@/lib/festive";
 
 const TITLES: Record<string, string> = {
   "/dashboard": "Overview",
@@ -311,47 +311,23 @@ function NotificationsBell() {
   );
 }
 
-function OrgSwitcher() {
+// Plain organisation label — no dropdown. It used to open a menu with
+// "Organization Settings" and "Billing & Plan", but those duplicated
+// paths that already exist elsewhere (the Settings icon next to the
+// notification bell, and "Upgrade Plan" / "Subscription & Billing" in the
+// sidebar and account menu), so the extra click target here was removed.
+// Nothing about navigating to those pages changed — only this shortcut.
+function OrgLabel() {
   const user = useSession();
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-  useClickOutside(boxRef, () => setOpen(false));
-
   return (
-    <div ref={boxRef} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex max-w-[6.5rem] shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left hover:bg-bg sm:max-w-[12rem]"
-        aria-label="Organization menu"
-      >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-navy text-white">
-          <Building2 className="h-3.5 w-3.5" />
-        </span>
-        <span className="truncate text-sm font-bold text-ink">{user.organizationName}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-ink-soft" />
-      </button>
-      {open && (
-        <div className="absolute left-0 top-11 w-64 rounded-lg border border-border bg-surface p-2 text-sm shadow-lg animate-dropdown">
-          <p className="truncate px-2 py-1 font-semibold text-ink">{user.organizationName}</p>
-          <p className="truncate px-2 pb-2 text-xs text-ink-soft">You&apos;re signed in as {ROLE_LABELS[user.role]}</p>
-          <div className="border-t border-border pt-1">
-            <Link
-              href="/dashboard/settings"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-ink hover:bg-bg"
-            >
-              <SettingsIcon className="h-4 w-4" /> Organization Settings
-            </Link>
-            <Link
-              href="/dashboard/billing"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-ink hover:bg-bg"
-            >
-              <CreditCard className="h-4 w-4" /> Billing &amp; Plan
-            </Link>
-          </div>
-        </div>
-      )}
+    <div
+      className="flex max-w-[6.5rem] shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 sm:max-w-[12rem]"
+      title={user.organizationName}
+    >
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-navy text-white">
+        <Building2 className="h-3.5 w-3.5" />
+      </span>
+      <span className="truncate text-sm font-bold text-ink">{user.organizationName}</span>
     </div>
   );
 }
@@ -460,6 +436,7 @@ function ProfileMenu() {
 export function Topbar() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const festiveSeason = getFestiveSeason();
 
   const title =
     TITLES[pathname ?? ""] ??
@@ -471,7 +448,17 @@ export function Topbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-surface px-4 sm:px-6">
+      <header className="relative sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-surface px-4 sm:px-6">
+        {/* Subtle, temporary Christmas / New Year accent — a thin gradient
+            line, nothing more. Only renders inside the configured festive
+            window (src/lib/festive) and disappears on its own once that
+            window passes; never a permanent part of the header. */}
+        {festiveSeason && (
+          <div
+            aria-hidden
+            className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-festive-green via-festive-gold to-festive-red"
+          />
+        )}
         <div className="flex min-w-0 items-center gap-2">
           <button
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-ink lg:hidden"
@@ -480,7 +467,7 @@ export function Topbar() {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <OrgSwitcher />
+          <OrgLabel />
           {/* On the Overview page itself the greeting heading already says
               where you are, so the literal "Overview" label would just be
               noise next to the org name. Every other page still needs it —
