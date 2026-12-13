@@ -436,13 +436,6 @@ function ProfileMenu() {
               <UserCircle2 className="h-4 w-4" /> My Profile
             </Link>
             <Link
-              href="/dashboard/settings"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-ink hover:bg-bg"
-            >
-              <SettingsIcon className="h-4 w-4" /> Account Details
-            </Link>
-            <Link
               href="/dashboard/billing"
               onClick={() => setOpen(false)}
               className="flex items-center gap-2 rounded-md px-2 py-1.5 text-ink hover:bg-bg"
