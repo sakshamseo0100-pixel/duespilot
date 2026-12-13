@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Search, Plus, Loader2, Upload } from "lucide-react";
+import { Search, Plus, Loader2, Upload, ListPlus } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -86,7 +86,7 @@ export default function CustomersPage() {
 
   return (
     <div className="space-y-4">
-      <Card className="flex items-center justify-between gap-3 p-4">
+      <Card className="flex flex-wrap items-start justify-between gap-3 p-4">
         <div className="relative max-w-xs flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
           <input
@@ -96,21 +96,7 @@ export default function CustomersPage() {
             className="w-full rounded-lg border border-border bg-surface text-ink py-2 pl-9 pr-3 text-sm outline-none focus:border-blue focus:ring-2 focus:ring-blue/20"
           />
         </div>
-        {canWrite && (
-          <Button variant="outline" size="sm" href="/dashboard/customers/import">
-            <Upload className="h-4 w-4" /> Import
-          </Button>
-        )}
-        {canWrite && (
-          <FeatureTip tip="add_customer" message="Create a customer profile to organise their invoices and payment history.">
-            <Button size="sm" onClick={() => setAddOpen(true)}>
-              <Plus className="h-4 w-4" /> Add Customer
-            </Button>
-          </FeatureTip>
-        )}
-      </Card>
 
-      <Card className="p-4">
         <FilterBar
           entity="CUSTOMER"
           fields={filterFields}
@@ -120,6 +106,26 @@ export default function CustomersPage() {
           totalCount={customers.length}
           canSave={planAllowsViews}
         />
+
+        <div className="flex shrink-0 items-center gap-2">
+          {canWrite && (
+            <Button variant="outline" size="sm" href="/dashboard/settings/custom-fields">
+              <ListPlus className="h-4 w-4" /> Custom Fields
+            </Button>
+          )}
+          {canWrite && (
+            <Button variant="outline" size="sm" href="/dashboard/customers/import">
+              <Upload className="h-4 w-4" /> Import
+            </Button>
+          )}
+          {canWrite && (
+            <FeatureTip tip="add_customer" message="Create a customer profile to organise their invoices and payment history.">
+              <Button size="sm" onClick={() => setAddOpen(true)}>
+                <Plus className="h-4 w-4" /> Add Customer
+              </Button>
+            </FeatureTip>
+          )}
+        </div>
       </Card>
 
       <Card className="overflow-x-auto">
