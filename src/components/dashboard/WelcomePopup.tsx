@@ -8,11 +8,17 @@ import { Button } from "@/components/ui/Button";
 import { useSession } from "@/components/dashboard/SessionContext";
 import { useOnboarding } from "@/components/dashboard/onboarding/OnboardingContext";
 import { timeOfDayGreeting, firstName as getFirstName } from "@/lib/utils";
+import { getFestiveSeason, type FestiveSeason } from "@/lib/festive";
+import { SantaRide } from "@/components/dashboard/SantaRide";
 
 // Two party-popper bursts aimed inward from the bottom corners, like
-// crackers going off on either side of the screen.
-function fireWelcomeConfetti() {
-  const colors = ["#2563eb", "#0f9d8a", "#d97706", "#10243a", "#ffffff"];
+// crackers going off on either side of the screen. During the festive
+// window the palette switches to the festive accent colours; otherwise it
+// uses the regular brand palette.
+function fireWelcomeConfetti(season: FestiveSeason | null) {
+  const colors = season
+    ? ["#1b4332", "#b8860b", "#9f1d35", "#ffffff"]
+    : ["#2563eb", "#0f9d8a", "#d97706", "#10243a", "#ffffff"];
   const common: confetti.Options = { colors, startVelocity: 45, gravity: 0.9, ticks: 200, scalar: 1 };
 
   confetti({ ...common, particleCount: 70, angle: 60, spread: 55, origin: { x: 0, y: 0.75 } });
@@ -49,7 +55,7 @@ const THOUGHTS = [
 
 // Bump this whenever the popup's content/design changes meaningfully, so
 // everyone sees the new version once even within an already-open session.
-const POPUP_VERSION = "4";
+const POPUP_VERSION = "5";
 
 function thoughtOfTheDay(): string {
   const dayOfYear = Math.floor(
@@ -58,43 +64,76 @@ function thoughtOfTheDay(): string {
   return THOUGHTS[dayOfYear % THOUGHTS.length];
 }
 
-// Shown once per browser session (not on every dashboard page nav, and not
-// again until the next fresh login) — a warm greeting, not a nag.
+// IST calendar date as YYYY-MM-DD, so "once a day" lines up with the same
+// business day used everywhere else (src/lib/festive), not the viewer's
+// local timezone.
+function istDateKey(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+}
+
+// Shown once a day per user, not on every login. It used to be keyed in
+// sessionStorage by a value that changes on every fresh login, so a user
+// who logs in from a new tab (or after closing the browser) saw it again
+// every single time — that was the bug. localStorage persists across tabs
+// and browser restarts, and the key now includes the calendar day instead
+// of the login, so logging in five times in one day only shows this once.
 export function WelcomePopup() {
   const session = useSession();
   const { loading: onboardingLoading, welcomeOpen, tourOpen } = useOnboarding();
   const [open, setOpen] = useState(false);
   const [thought, setThought] = useState("");
+  const [season, setSeason] = useState<FestiveSeason | null>(null);
 
   useEffect(() => {
     // Wait for the onboarding state to resolve first, and don't double-
     // prompt a first-time user with this daily greeting on top of their
     // onboarding welcome/tour — it'll fire later in the same session once
-    // that finishes (sessionStorage key below is only set once it actually
+    // that finishes (the storage key below is only set once it actually
     // shows).
     if (onboardingLoading || welcomeOpen || tourOpen) return;
-    const key = `duespilot_welcome_shown_v${POPUP_VERSION}_${session.id}`;
-    if (sessionStorage.getItem(key)) return;
-    sessionStorage.setItem(key, "1");
+    const key = `duespilot_welcome_shown_v${POPUP_VERSION}_${session.id}_${istDateKey()}`;
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, "1");
+    const currentSeason = getFestiveSeason();
+    setSeason(currentSeason);
     setThought(thoughtOfTheDay());
     setOpen(true);
-    fireWelcomeConfetti();
+    fireWelcomeConfetti(currentSeason);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onboardingLoading, welcomeOpen, tourOpen]);
 
   const firstName = getFirstName(session.name);
+  const festiveLine =
+    season === "christmas"
+      ? `Merry Christmas, ${firstName}! Wishing Team ${session.organizationName} a joyful season.`
+      : season === "newyear"
+        ? `Happy New Year, ${firstName}! Wishing Team ${session.organizationName} a prosperous year ahead.`
+        : null;
 
   return (
     <Modal open={open} onClose={() => setOpen(false)} title="">
       <div className="-m-5 overflow-hidden rounded-2xl">
-        <div className="bg-gradient-to-br from-blue to-indigo-600 px-6 pb-8 pt-7 text-center text-white">
+        <div
+          className={`relative px-6 pb-8 pt-7 text-center text-white ${
+            season
+              ? "bg-gradient-to-br from-festive-green to-navy-dark"
+              : "bg-gradient-to-br from-blue to-indigo-600"
+          }`}
+        >
+          {season === "christmas" && <SantaRide />}
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-white/15">
             <Sparkles className="h-6 w-6" />
           </div>
-          <h3 className="mt-3 text-xl font-semibold">
-            {timeOfDayGreeting()}, {firstName}
-          </h3>
-          <p className="mt-1 text-sm text-white/80">Great to see you at {session.organizationName}.</p>
+          {festiveLine ? (
+            <h3 className="mt-3 text-xl font-semibold">{festiveLine}</h3>
+          ) : (
+            <>
+              <h3 className="mt-3 text-xl font-semibold">
+                {timeOfDayGreeting()}, {firstName}
+              </h3>
+              <p className="mt-1 text-sm text-white/80">Great to see you at {session.organizationName}.</p>
+            </>
+          )}
         </div>
 
         <div className="space-y-5 px-6 py-6">
