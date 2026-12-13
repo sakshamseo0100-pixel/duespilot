@@ -17,7 +17,7 @@ const TIMEZONE = "Asia/Kolkata";
 // earlier, end it sooner, or shift it a particular year — no code change
 // needed. NEXT_PUBLIC_ is required so the same values are available to
 // both the server-rendered public pages and the client-rendered dashboard.
-const CHRISTMAS_START = process.env.NEXT_PUBLIC_FESTIVE_CHRISTMAS_START ?? "12-15";
+const CHRISTMAS_START = process.env.NEXT_PUBLIC_FESTIVE_CHRISTMAS_START ?? "12-13";
 const CHRISTMAS_END = process.env.NEXT_PUBLIC_FESTIVE_CHRISTMAS_END ?? "12-26";
 const NEWYEAR_START = process.env.NEXT_PUBLIC_FESTIVE_NEWYEAR_START ?? "12-27";
 const NEWYEAR_END = process.env.NEXT_PUBLIC_FESTIVE_NEWYEAR_END ?? "01-02";
