@@ -46,6 +46,8 @@ export default function TeamPage() {
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removedNotice, setRemovedNotice] = useState<string | null>(null);
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+  const [roleUpdateError, setRoleUpdateError] = useState<string | null>(null);
 
   function load() {
     setLoading(true);
@@ -62,6 +64,20 @@ export default function TeamPage() {
       load();
     } catch {
       /* no-op; list stays as-is */
+    }
+  }
+
+  async function updateRole(user: TeamUserRow, role: string) {
+    if (role === user.role) return;
+    setUpdatingRoleId(user.id);
+    setRoleUpdateError(null);
+    try {
+      await api.patch(`/api/team/${user.id}`, { role });
+      load();
+    } catch (err) {
+      setRoleUpdateError(err instanceof ApiError ? err.message : "Could not change this person's role.");
+    } finally {
+      setUpdatingRoleId(null);
     }
   }
 
@@ -152,6 +168,7 @@ export default function TeamPage() {
         </CardHeader>
         <CardBody className="space-y-3">
           {resendError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{resendError}</p>}
+          {roleUpdateError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{roleUpdateError}</p>}
           {removedNotice && <p className="rounded-lg bg-blue-light/40 px-3 py-2 text-sm text-ink">{removedNotice}</p>}
           {loading && <Loader2 className="mx-auto h-5 w-5 animate-spin text-ink-soft" />}
           {!loading && team.map((m) => (
@@ -166,7 +183,24 @@ export default function TeamPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Badge tone="blue"><Shield className="h-3 w-3" /> {ROLE_LABELS[m.role]}</Badge>
+                {canManage && m.id !== session.id ? (
+                  <label className="relative inline-flex items-center">
+                    <Shield className="pointer-events-none absolute left-2 h-3 w-3 text-blue" />
+                    <select
+                      value={m.role}
+                      disabled={updatingRoleId === m.id}
+                      onChange={(e) => void updateRole(m, e.target.value)}
+                      title="Change this person's role"
+                      className="appearance-none rounded-full border border-blue-light bg-blue-light py-1 pl-7 pr-6 text-xs font-medium text-blue outline-none disabled:opacity-60"
+                    >
+                      {Object.keys(ROLE_DESCRIPTIONS).map((r) => (
+                        <option key={r} value={r}>{ROLE_LABELS[r as keyof typeof ROLE_LABELS]}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <Badge tone="blue"><Shield className="h-3 w-3" /> {ROLE_LABELS[m.role]}</Badge>
+                )}
                 {canManage && m.id !== session.id && m.active && (
                   <button
                     type="button"

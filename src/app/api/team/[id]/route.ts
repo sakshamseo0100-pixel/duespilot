@@ -18,7 +18,7 @@ export async function PATCH(
     const { id } = await params;
 
     const existing = await db
-      .select({ id: users.id })
+      .select({ id: users.id, role: users.role })
       .from(users)
       .where(and(eq(users.id, id), eq(users.organizationId, user.organizationId)))
       .limit(1);
@@ -30,6 +30,18 @@ export async function PATCH(
     if (body.role !== undefined) {
       if (!ROLES.includes(body.role)) {
         throw new ValidationError("Please fix the highlighted fields.", { role: "Invalid role." });
+      }
+      // Changing the organisation's last active Owner to a lesser role
+      // would leave nobody able to do Owner-only things (billing, security
+      // settings) — same rule the remove-teammate flow already enforces.
+      if (existing[0].role === "OWNER" && body.role !== "OWNER") {
+        const owners = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.organizationId, user.organizationId), eq(users.role, "OWNER"), eq(users.active, true)));
+        if (owners.length <= 1) {
+          throw new ValidationError("An organisation needs at least one active Owner. Make someone else an Owner first.");
+        }
       }
       updates.role = body.role;
     }
