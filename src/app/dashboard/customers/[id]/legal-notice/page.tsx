@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, Printer, Loader2, Lock } from "lucide-react";
 import { api, ApiError } from "@/lib/api-client";
 import { formatINR } from "@/lib/utils";
+import { computeMsmeInterest } from "@/lib/msme-interest";
 
 type LegalNoticeData = {
   organizationName: string;
@@ -36,6 +37,11 @@ export default function LegalNoticePage() {
   const [planLocked, setPlanLocked] = useState(false);
   const [signatoryName, setSignatoryName] = useState("");
   const [responseDays, setResponseDays] = useState(7);
+  // RBI's notified "Bank Rate" — MSME Act Section 16 interest is 3x this,
+  // compounded monthly. Editable because RBI revises it periodically and
+  // this app has no live feed for it; defaults to the rate as of late 2026.
+  const [bankRatePercent, setBankRatePercent] = useState(5.75);
+  const [includeMsmeInterest, setIncludeMsmeInterest] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -103,6 +109,12 @@ export default function LegalNoticePage() {
   const today = new Date();
   const deadline = new Date(today.getTime() + responseDays * 86400000);
 
+  const msmeRows = data.invoices.map((inv) =>
+    computeMsmeInterest(inv.outstanding, new Date(inv.dueDate), today, bankRatePercent)
+  );
+  const totalMsmeInterest = Math.round(msmeRows.reduce((s, r) => s + r.interest, 0) * 100) / 100;
+  const grandTotal = Math.round((data.totalOutstanding + totalMsmeInterest) * 100) / 100;
+
   return (
     <div className="mx-auto max-w-3xl px-6 py-8">
       {/* Setup bar — hidden from print, used once before generating the letter */}
@@ -140,6 +152,35 @@ export default function LegalNoticePage() {
                   className="mt-1 w-full rounded-lg border border-border px-3 py-2 text-sm"
                 />
               </label>
+              <label className="flex items-start gap-2 sm:col-span-2 text-xs font-semibold text-ink-soft">
+                <input
+                  type="checkbox"
+                  checked={includeMsmeInterest}
+                  onChange={(e) => setIncludeMsmeInterest(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Claim interest under Section 16 of the MSME Act (3&times; the RBI bank rate, compounded
+                  monthly from each invoice&apos;s due date)
+                </span>
+              </label>
+              {includeMsmeInterest && (
+                <label className="text-xs font-semibold text-ink-soft">
+                  RBI bank rate (%)
+                  <input
+                    type="number"
+                    step={0.05}
+                    min={0}
+                    max={20}
+                    value={bankRatePercent}
+                    onChange={(e) => setBankRatePercent(Math.max(0, Math.min(20, Number(e.target.value) || 0)))}
+                    className="mt-1 w-full rounded-lg border border-border px-3 py-2 text-sm"
+                  />
+                  <span className="mt-1 block font-normal normal-case text-ink-soft">
+                    Check the current rate on rbi.org.in before sending — it changes periodically.
+                  </span>
+                </label>
+              )}
               <button
                 disabled={!signatoryName.trim()}
                 onClick={() => setReady(true)}
@@ -221,11 +262,60 @@ export default function LegalNoticePage() {
             </tfoot>
           </table>
 
+          {includeMsmeInterest && totalMsmeInterest > 0 && (
+            <>
+              <p className="mt-6">
+                In addition, under Section 16 of the Micro, Small and Medium Enterprises Development Act, 2006,
+                you are liable to pay interest on the delayed payment at three times the bank rate notified by
+                the Reserve Bank of India ({bankRatePercent}% &times; 3 = {(bankRatePercent * 3).toFixed(2)}%
+                per annum), compounded monthly with monthly rests, from the day after the due date of each
+                invoice until the date of actual payment. The interest accrued as of the date of this notice is
+                set out below:
+              </p>
+              <table className="mt-3 w-full border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-ink/30 text-left">
+                    <th className="py-1.5 pr-2">Invoice #</th>
+                    <th className="py-1.5 pr-2 text-right">Outstanding</th>
+                    <th className="py-1.5 pr-2 text-right">Days overdue</th>
+                    <th className="py-1.5 text-right">Interest accrued</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.invoices.map((inv, i) => (
+                    <tr key={inv.invoiceNumber} className="border-b border-ink/10">
+                      <td className="py-1.5 pr-2">{inv.invoiceNumber}</td>
+                      <td className="py-1.5 pr-2 text-right">{formatINR(inv.outstanding)}</td>
+                      <td className="py-1.5 pr-2 text-right">{msmeRows[i].daysOverdue}</td>
+                      <td className="py-1.5 text-right">{formatINR(msmeRows[i].interest)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={3} className="pt-2 text-right font-semibold">
+                      Total interest accrued (as of {today.toLocaleDateString("en-IN")}):
+                    </td>
+                    <td className="pt-2 text-right font-bold">{formatINR(totalMsmeInterest)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </>
+          )}
+
           <p className="mt-6">
             You are hereby requested to clear the above outstanding amount of{" "}
-            <strong>{formatINR(data.totalOutstanding)}</strong> within <strong>{responseDays} days</strong> of the
-            date of this notice, i.e. on or before{" "}
+            <strong>
+              {formatINR(includeMsmeInterest && totalMsmeInterest > 0 ? grandTotal : data.totalOutstanding)}
+            </strong>{" "}
+            {includeMsmeInterest && totalMsmeInterest > 0 && (
+              <>(principal plus interest accrued to date) </>
+            )}
+            within <strong>{responseDays} days</strong> of the date of this notice, i.e. on or before{" "}
             <strong>{deadline.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</strong>.
+            {includeMsmeInterest && totalMsmeInterest > 0 && (
+              <> Interest will continue to accrue under Section 16 of the MSME Act until the date of actual payment.</>
+            )}
           </p>
 
           <p className="mt-4">
@@ -248,8 +338,11 @@ export default function LegalNoticePage() {
 
           <p className="mt-10 border-t border-ink/10 pt-3 text-xs text-ink-soft print:text-[10px]">
             This is a standard-form reminder/demand letter generated from your records in DuesPilot. It is
-            provided as a template only and does not constitute legal advice. Please have it reviewed by a
-            qualified advocate before relying on it for any legal proceeding.
+            provided as a template only and does not constitute legal advice.
+            {includeMsmeInterest && totalMsmeInterest > 0 && (
+              <> The MSME Act interest shown is calculated from the bank rate you entered and is for your reference only &mdash; it does not constitute legal or tax advice.</>
+            )}{" "}
+            Please have it reviewed by a qualified advocate before relying on it for any legal proceeding.
           </p>
         </div>
       )}
