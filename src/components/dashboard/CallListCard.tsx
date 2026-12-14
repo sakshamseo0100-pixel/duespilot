@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Phone, AlertTriangle, Loader2, ArrowRight } from "lucide-react";
+import { Phone, MessageCircle, AlertTriangle, Loader2, ArrowRight } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { api } from "@/lib/api-client";
 import { formatINR } from "@/lib/utils";
@@ -38,6 +38,19 @@ function daysAgo(iso: string) {
   if (d <= 0) return "today";
   if (d === 1) return "yesterday";
   return `${d}d ago`;
+}
+
+// wa.me wants digits only (country code + number, no "+", spaces or dashes).
+function waDigits(phone: string) {
+  return phone.replace(/\D/g, "");
+}
+
+function waMessage(c: CallRow) {
+  const name = c.contactPerson || c.businessName;
+  const invoiceNote = c.overdueCount > 1 ? ` across ${c.overdueCount} invoices` : "";
+  return `Hi ${name}, this is a reminder regarding your pending payment of ${formatINR(
+    c.overdueAmount
+  )}${invoiceNote}. Could you please share an update on when this can be settled?`;
 }
 
 /**
@@ -129,13 +142,26 @@ export function CallListCard() {
             <div className="flex items-center gap-3">
               <span className="text-right font-bold text-ink">{formatINR(c.overdueAmount)}</span>
               {c.phone ? (
-                <a
-                  href={`tel:${c.phone.replace(/\s/g, "")}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-bg"
-                  title={`Call ${c.contactPerson || c.businessName} on ${c.phone}`}
-                >
-                  <Phone className="h-3.5 w-3.5" /> {c.phone}
-                </a>
+                <div className="flex items-center gap-1.5">
+                  <a
+                    href={`tel:${c.phone.replace(/\s/g, "")}`}
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-ink hover:border-blue/40 hover:bg-blue/5 hover:text-blue"
+                    title={`Call ${c.contactPerson || c.businessName} on ${c.phone}`}
+                    aria-label={`Call ${c.contactPerson || c.businessName}`}
+                  >
+                    <Phone className="h-4 w-4" />
+                  </a>
+                  <a
+                    href={`https://wa.me/${waDigits(c.phone)}?text=${encodeURIComponent(waMessage(c))}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-ink hover:border-success/40 hover:bg-success/10 hover:text-success"
+                    title={`WhatsApp ${c.contactPerson || c.businessName} on ${c.phone}`}
+                    aria-label={`WhatsApp ${c.contactPerson || c.businessName}`}
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                  </a>
+                </div>
               ) : (
                 <span className="text-xs text-ink-soft">No phone on file</span>
               )}
