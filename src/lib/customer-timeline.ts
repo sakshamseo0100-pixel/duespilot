@@ -28,9 +28,11 @@ type FollowUpLike = {
 };
 type DisputeLike = {
   id: string;
+  invoiceNumber?: string | null;
   category: string;
   description: string;
   status: string;
+  resolutionNotes?: string | null;
   createdAt: string;
   assignedToName?: string | null;
 };
@@ -84,12 +86,25 @@ export function buildCustomerTimeline(args: {
   }
 
   for (const d of args.disputes) {
+    // "Dispute raised" is only accurate the moment it's logged — once it's
+    // actually been resolved or rejected, the timeline should say so rather
+    // than keep calling a closed dispute "raised" forever.
+    const verb =
+      d.status === "RESOLVED" ? "resolved" : d.status === "REJECTED" ? "rejected" : "raised";
+    const invoiceNote = d.invoiceNumber ? `Invoice ${d.invoiceNumber} — ` : "";
+    // Once resolved/rejected, lead with the resolution note (what actually
+    // happened) rather than repeating the original complaint verbatim,
+    // which is what made two entries for the same dispute look identical.
+    const body =
+      (d.status === "RESOLVED" || d.status === "REJECTED") && d.resolutionNotes
+        ? d.resolutionNotes
+        : d.description;
     events.push({
       id: `dispute-${d.id}`,
       type: "dispute",
       date: d.createdAt,
-      title: `Dispute raised · ${d.category.replace(/_/g, " ")}`,
-      description: `${d.status.replace(/_/g, " ")} — ${d.description}`,
+      title: `Dispute ${verb} · ${d.category.replace(/_/g, " ")}`,
+      description: `${invoiceNote}${d.status.replace(/_/g, " ")} — ${body}`,
       author: d.assignedToName,
     });
   }
