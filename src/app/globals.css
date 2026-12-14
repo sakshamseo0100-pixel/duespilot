@@ -146,6 +146,18 @@ button:disabled,
   animation: fade-up 0.6s ease both;
 }
 
+@keyframes robot-float {
+  0%, 100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(3deg);
+  }
+}
+.animate-robot-float {
+  animation: robot-float 2.6s ease-in-out infinite;
+}
+
 @keyframes dropdown-in {
   from {
     opacity: 0;

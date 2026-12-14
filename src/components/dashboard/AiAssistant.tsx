@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Bot, Send, Sparkles, X } from "lucide-react";
 import { api, ApiError } from "@/lib/api-client";
@@ -58,16 +59,28 @@ export function AiAssistant() {
       {/* Floating launcher, bottom-right — low enough to stay clear of any
           dropdown (e.g. the date-range picker) opened near the top of a page */}
       {!open && (
-        <button
-          onClick={() => { setOpen(true); setDrawAttention(false); }}
-          className="fixed bottom-6 right-5 z-40 flex items-center gap-2 rounded-full bg-gradient-to-br from-blue to-indigo-600 px-4 py-3 text-white shadow-lg shadow-blue/30 transition-transform hover:scale-105"
-        >
-          {drawAttention && (
-            <span className="absolute -inset-1 -z-10 animate-ping rounded-full bg-blue/50" />
-          )}
-          <Sparkles className="h-5 w-5" />
-          <span className="text-sm font-semibold">Ask AI</span>
-        </button>
+        <div className="fixed bottom-6 right-5 z-40 flex flex-col items-end">
+          {/* Decorative mascot — purely for attention, clicking it opens the
+              same assistant as the pill button below it. */}
+          <button
+            onClick={() => { setOpen(true); setDrawAttention(false); }}
+            aria-label="Open Ask AI"
+            className="animate-robot-float mb-1 h-16 w-16 cursor-pointer drop-shadow-lg transition-transform hover:scale-110"
+          >
+            <Image src="/ai-robot.png" alt="" width={122} height={242} className="h-full w-full object-contain" priority />
+          </button>
+
+          <button
+            onClick={() => { setOpen(true); setDrawAttention(false); }}
+            className="relative flex items-center gap-2 rounded-full bg-gradient-to-br from-blue to-indigo-600 px-4 py-3 text-white shadow-lg shadow-blue/30 transition-transform hover:scale-105"
+          >
+            {drawAttention && (
+              <span className="absolute -inset-1 -z-10 animate-ping rounded-full bg-blue/50" />
+            )}
+            <Sparkles className="h-5 w-5" />
+            <span className="text-sm font-semibold">Ask AI</span>
+          </button>
+        </div>
       )}
 
       {/* Slide-over panel */}
