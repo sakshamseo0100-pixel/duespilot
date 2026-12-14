@@ -106,6 +106,7 @@ export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
       "One-click CRM connect (HubSpot, Zoho)",
       "Public API & outbound webhooks",
       "Legal notice generator",
+      "Tally / Busy ERP export",
       "Full platform feature access",
     ],
   },
@@ -172,7 +173,8 @@ export type FeatureKey =
   | "COLLECTIONS_WORKLIST"
   | "DEVELOPER_API"
   | "CRM_INTEGRATIONS"
-  | "LEGAL_NOTICE";
+  | "LEGAL_NOTICE"
+  | "ERP_EXPORT";
 
 export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: string; enforced: boolean }> = {
   CUSTOM_FIELDS: {
@@ -240,6 +242,12 @@ export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: s
     label: "Legal notice generator",
     description:
       "Generate a formal, print-ready payment demand notice for a customer's overdue invoices, with a disclaimer that it is a template, not legal advice.",
+    enforced: true,
+  },
+  ERP_EXPORT: {
+    label: "Tally / Busy export",
+    description:
+      "Download your customers, invoices and payments as a Tally-compatible XML file or a Busy-compatible Excel file, ready to import into your own accounting software.",
     enforced: true,
   },
 };

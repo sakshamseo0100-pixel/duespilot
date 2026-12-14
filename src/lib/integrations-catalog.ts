@@ -187,6 +187,21 @@ export const INTEGRATIONS: Integration[] = [
       "Automatic sync is not available. Tally's gateway only listens on the computer it runs on, so live sync needs software installed there — see the note on this page.",
   },
   {
+    slug: "tally-busy-export",
+    name: "Export to Tally / Busy",
+    category: "Accounting",
+    summary: "Send your customers, invoices and payments the other way — out of DuesPilot and into your Tally or Busy books.",
+    kind: "builtin",
+    href: "/dashboard/settings/erp-export",
+    steps: [
+      { text: "Pick a date range on the export page and download the Tally XML or Busy Excel file." },
+      { text: "In TallyPrime: Gateway of Tally → Import Data → XML, and select the downloaded file." },
+      { text: "In Busy: Administration → Data Export/Import → Import Masters/Vouchers from Excel, then map the columns." },
+    ],
+    requirement:
+      "Growth plan and above. This is a one-way file export, not a live sync — Tally and Busy only listen on the computer they run on, with no cloud API either one exposes to outside apps.",
+  },
+  {
     slug: "customer-list",
     name: "Import customers",
     category: "CRM",
