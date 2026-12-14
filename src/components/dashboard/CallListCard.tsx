@@ -48,9 +48,12 @@ function waDigits(phone: string) {
 function waMessage(c: CallRow) {
   const name = c.contactPerson || c.businessName;
   const invoiceNote = c.overdueCount > 1 ? ` across ${c.overdueCount} invoices` : "";
-  return `Hi ${name}, this is a reminder regarding your pending payment of ${formatINR(
-    c.overdueAmount
-  )}${invoiceNote}. Could you please share an update on when this can be settled?`;
+  return (
+    `Hello ${name} 🙏, hope you are doing well! This is a gentle reminder that a payment of ` +
+    `${formatINR(c.overdueAmount)}${invoiceNote} is currently pending at our end. ` +
+    `It would be a great help if you could share an update on when this can be settled. ` +
+    `Thank you so much for your time!`
+  );
 }
 
 /**
