@@ -197,9 +197,10 @@ export const INTEGRATIONS: Integration[] = [
       { text: "Pick a date range on the export page and download the Tally XML or Busy Excel file." },
       { text: "In TallyPrime: Gateway of Tally → Import Data → XML, and select the downloaded file." },
       { text: "In Busy: Administration → Data Export/Import → Import Masters/Vouchers from Excel, then map the columns." },
+      { text: "For Tally specifically, the same page also offers an optional automatic-sync script you run on your own computer instead of downloading each time." },
     ],
     requirement:
-      "Growth plan and above. This is a one-way file export, not a live sync — Tally and Busy only listen on the computer they run on, with no cloud API either one exposes to outside apps.",
+      "Growth plan and above. The manual download is a one-way file export, not a live sync — Tally and Busy only listen on the computer they run on, with no cloud API either one exposes to outside apps. The optional automatic-sync script works around this for Tally only, by running locally on that same computer.",
   },
   {
     slug: "customer-list",

@@ -1,0 +1,7 @@
+{
+  "apiKey": "dp_live_PASTE_YOUR_DUESPILOT_API_KEY_HERE",
+  "baseUrl": "https://duespilot-nine.vercel.app",
+  "tallyHost": "127.0.0.1",
+  "tallyPort": 9000,
+  "lookbackHoursOnFirstRun": 24
+}

@@ -14,7 +14,8 @@ import { db } from "@/db";
 import { apiKeys, organizations } from "@/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { rateLimit } from "@/lib/rate-limit";
-import { LimitExceededError } from "@/lib/subscription";
+import { LimitExceededError, FeatureNotAvailableError } from "@/lib/subscription";
+import { planDisplayName } from "@/lib/plans";
 
 export type ApiScope = "READ" | "READ_WRITE";
 
@@ -143,6 +144,21 @@ export function apiError(err: unknown): NextResponse {
         },
       },
       { status: 402 }
+    );
+  }
+  // Same plan-gating used by the dashboard, shaped for the public API.
+  if (err instanceof FeatureNotAvailableError) {
+    return NextResponse.json(
+      {
+        error: {
+          code: err.code,
+          message: err.message,
+          feature: err.feature,
+          requiredPlan: err.requiredPlan,
+          requiredPlanName: planDisplayName(err.requiredPlan),
+        },
+      },
+      { status: 403 }
     );
   }
 

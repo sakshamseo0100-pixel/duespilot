@@ -169,6 +169,33 @@ export default function ErpExportPage() {
         Tally&rsquo;s XML import can fail silently on a company with unusual ledger/voucher settings — we
         recommend trying this on a backup or test company first before importing into your live books.
       </p>
+
+      <Card>
+        <CardHeader><h2 className="font-semibold text-ink">Automatic sync to Tally (advanced)</h2></CardHeader>
+        <CardBody className="space-y-3">
+          <p className="text-sm text-ink-soft">
+            Want this to happen on its own instead of downloading a file each time? TallyPrime has no cloud
+            API — the only thing it listens on is a local gateway that only works on the computer Tally
+            itself runs on. So a small script has to run <em>there</em>: it pulls new data from DuesPilot
+            using your own API key and posts it straight into Tally, on a schedule you set up (every 15-30
+            minutes, via Windows Task Scheduler or cron). No DuesPilot credential beyond your own API key is
+            used, and nothing of yours is shared with us or anyone else.
+          </p>
+          <p className="text-sm text-ink-soft">
+            This only works for Tally — Busy has no equivalent local API to push into, so Busy stays a
+            manual download + import for now.
+          </p>
+          <div className="flex flex-wrap gap-4 text-sm font-medium text-blue">
+            <a href="/tally-sync/tally-sync.js" download className="hover:underline">tally-sync.js</a>
+            <a href="/tally-sync/config.example.json" download className="hover:underline">config.example.json</a>
+            <a href="/tally-sync/README.md" download className="hover:underline">README.md (full setup steps)</a>
+          </div>
+          <p className="text-xs text-warning">
+            Read the README before relying on this — it explains the one-time Tally setting to turn on, and
+            why we recommend testing against a backup company first.
+          </p>
+        </CardBody>
+      </Card>
     </div>
   );
 }
