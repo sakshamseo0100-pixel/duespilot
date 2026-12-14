@@ -270,6 +270,7 @@ const FEATURE_MIN_PLAN: Partial<Record<FeatureKey, PlanKey>> = {
   COLLECTIONS_WORKLIST: "GROWTH",
   DEVELOPER_API: "GROWTH",
   CRM_INTEGRATIONS: "GROWTH",
+  LEGAL_NOTICE: "GROWTH",
 };
 
 export async function hasFeature(organizationId: string, feature: FeatureKey): Promise<boolean> {

@@ -65,6 +65,7 @@ const ROWS: { label: string; values: [CellValue, CellValue, CellValue, CellValue
   { label: "Collections worklist", values: [false, false, true, true] },
   { label: "Public API & outbound webhooks", values: [false, false, true, true] },
   { label: "One-click CRM connect (HubSpot, Zoho)", values: [false, false, true, true] },
+  { label: "Legal notice generator", values: [false, false, true, true] },
   { label: "Custom workflows / integrations", values: [false, false, false, true] },
   { label: "Dedicated onboarding", values: [false, false, false, true] },
   {

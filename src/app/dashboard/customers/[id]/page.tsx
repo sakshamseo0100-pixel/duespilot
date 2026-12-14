@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft, Mail, Phone, MapPin, Loader2, Pencil, StickyNote, PhoneCall, Wallet,
-  FileText, AlertTriangle, ShieldAlert, Clock, Building2, Hash, CreditCard, Link2, Check,
+  FileText, AlertTriangle, ShieldAlert, Clock, Building2, Hash, CreditCard, Link2, Check, Scale,
 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge, InvoiceStatusBadge, type InvoiceEffectiveStatus } from "@/components/ui/Badge";
@@ -217,6 +217,14 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setNoteModal("CALL")}>
                   <PhoneCall className="h-3.5 w-3.5" /> Log Call
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  href={`/dashboard/customers/${customer.id}/legal-notice`}
+                  title="Generate a formal payment demand notice (template, not legal advice)"
+                >
+                  <Scale className="h-3.5 w-3.5" /> Legal Notice
                 </Button>
                 <FeatureTip tip="record_payment" message="Record full or partial customer payments.">
                   <Button size="sm" onClick={() => setPaymentOpen(true)}>

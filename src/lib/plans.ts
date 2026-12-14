@@ -105,6 +105,7 @@ export const PLAN_CATALOG: Record<Exclude<PlanKey, "CUSTOM">, CatalogPlan> = {
       "Collections worklist",
       "One-click CRM connect (HubSpot, Zoho)",
       "Public API & outbound webhooks",
+      "Legal notice generator",
       "Full platform feature access",
     ],
   },
@@ -170,7 +171,8 @@ export type FeatureKey =
   | "DISPUTES_MANAGEMENT"
   | "COLLECTIONS_WORKLIST"
   | "DEVELOPER_API"
-  | "CRM_INTEGRATIONS";
+  | "CRM_INTEGRATIONS"
+  | "LEGAL_NOTICE";
 
 export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: string; enforced: boolean }> = {
   CUSTOM_FIELDS: {
@@ -232,6 +234,12 @@ export const FEATURE_CATALOG: Record<FeatureKey, { label: string; description: s
   CRM_INTEGRATIONS: {
     label: "CRM connect & inbound integrations",
     description: "One-click OAuth connect to HubSpot/Zoho and inbound webhook endpoints for other platforms.",
+    enforced: true,
+  },
+  LEGAL_NOTICE: {
+    label: "Legal notice generator",
+    description:
+      "Generate a formal, print-ready payment demand notice for a customer's overdue invoices, with a disclaimer that it is a template, not legal advice.",
     enforced: true,
   },
 };
