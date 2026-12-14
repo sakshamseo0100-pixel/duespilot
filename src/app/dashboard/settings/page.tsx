@@ -170,21 +170,6 @@ export default function SettingsPage() {
 
       <Card>
         <CardHeader className="flex items-center justify-between">
-          <h2 className="font-semibold text-ink">Tally / Busy Export</h2>
-          <Link href="/dashboard/settings/erp-export" className="text-xs font-medium text-blue hover:underline">
-            Open &rarr;
-          </Link>
-        </CardHeader>
-        <CardBody>
-          <p className="text-sm text-ink-soft">
-            Download your customers, invoices and payments as a Tally-compatible XML file or a Busy-compatible
-            Excel file, ready to import straight into your own accounting software. Growth plan and above.
-          </p>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader className="flex items-center justify-between">
           <h2 className="font-semibold text-ink">Custom Fields</h2>
           <Link href="/dashboard/settings/custom-fields" className="text-xs font-medium text-blue hover:underline">
             Manage fields &rarr;
