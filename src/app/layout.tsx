@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -42,6 +42,27 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  // Makes the dashboard installable as a mobile app ("Add to Home Screen")
+  // on Android/Chrome and iOS/Safari — no app-store build involved, but it
+  // gives SME owners who work mostly from their phone a real home-screen
+  // icon and a full-screen, no-browser-chrome experience.
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "DuesPilot",
+  },
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#10243a",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
