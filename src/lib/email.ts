@@ -9,12 +9,52 @@
 //      the email address your Resend account itself is registered with.
 //      That's enough for owner-facing alerts; once a domain is verified,
 //      update DEFAULT_FROM below and you can send to anyone.
+//
+// A business's customer-facing emails (reminders, statements) cannot
+// literally be sent "from" the address that business signed up with —
+// mailbox providers (Gmail, Outlook, ...) reject or spam-flag mail whose
+// From: domain they don't control, specifically to stop that kind of
+// spoofing, and we have no credential that would let us send through their
+// mailbox on their behalf. What actually gets the practical result the
+// business wants — their customer able to reply straight to them — is a
+// Reply-To header: the From: line keeps our verified sending address, but
+// the business's own name is shown as the sender, and a reply goes to the
+// business's own inbox instead of ours. See `replyTo` below and
+// getOrgOwnerEmail(), used by reminder-engine.ts and ledger-share.ts.
+
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { and, eq, asc } from "drizzle-orm";
 
 export function emailConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY);
 }
 
 const DEFAULT_FROM = process.env.EMAIL_FROM ?? "DuesPilot <onboarding@resend.dev>";
+
+/** Swap in a custom display name ahead of the configured sending address,
+ *  e.g. fromWithName("Shree Bharat Industries") -> "Shree Bharat Industries <onboarding@resend.dev>".
+ *  Keeps the actual address (and its domain reputation/verification)
+ *  unchanged — only the name a recipient sees is business-specific. */
+export function fromWithName(displayName: string): string {
+  const match = DEFAULT_FROM.match(/<([^>]+)>/);
+  const address = match ? match[1] : DEFAULT_FROM;
+  return `${displayName} <${address}>`;
+}
+
+/** The email address of an organization's longest-standing active Owner —
+ *  in practice, the address the business signed up with. Used as Reply-To
+ *  on customer-facing email so a reply reaches the business directly. Null
+ *  if the org somehow has no active Owner (shouldn't normally happen). */
+export async function getOrgOwnerEmail(organizationId: string): Promise<string | null> {
+  const [owner] = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(and(eq(users.organizationId, organizationId), eq(users.role, "OWNER"), eq(users.active, true)))
+    .orderBy(asc(users.createdAt))
+    .limit(1);
+  return owner?.email ?? null;
+}
 
 // Fire-and-forget alert to the platform owner whenever a new business signs
 // up — the owner currently has to remember to check the Platform admin page
@@ -149,6 +189,9 @@ export async function sendEmail(params: {
   subject: string;
   html: string;
   from?: string;
+  /** Where a reply should land. See the file header — this is how a
+   *  customer's reply reaches the business itself, not us. */
+  replyTo?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   if (!emailConfigured()) {
     return { ok: false, error: "RESEND_API_KEY is not set." };
@@ -166,6 +209,7 @@ export async function sendEmail(params: {
         to: [params.to],
         subject: params.subject,
         html: params.html,
+        ...(params.replyTo ? { reply_to: params.replyTo } : {}),
       }),
     });
 

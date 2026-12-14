@@ -4,7 +4,7 @@ import { customers, invoices, organizations, reminderLogs } from "@/db/schema";
 import { and, eq, inArray, asc } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_WRITE } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
-import { sendEmail, emailConfigured } from "@/lib/email";
+import { sendEmail, emailConfigured, fromWithName, getOrgOwnerEmail } from "@/lib/email";
 import { buildReminderEmail } from "@/lib/reminder-engine";
 import { requireFeature } from "@/lib/subscription";
 
@@ -108,8 +108,17 @@ export async function POST(req: NextRequest) {
       daysOffset,
     });
 
+    // So the customer's reply lands with the business itself — see
+    // src/lib/email.ts — rather than DuesPilot's own sending address.
+    const ownerEmail = await getOrgOwnerEmail(user.organizationId);
     const sendResult = emailConfigured()
-      ? await sendEmail({ to: customer.email, subject, html })
+      ? await sendEmail({
+          to: customer.email,
+          subject,
+          html,
+          from: fromWithName(org?.name ?? "DuesPilot"),
+          replyTo: ownerEmail ?? undefined,
+        })
       : { ok: false, error: "RESEND_API_KEY is not set." };
 
     await db.insert(reminderLogs).values({

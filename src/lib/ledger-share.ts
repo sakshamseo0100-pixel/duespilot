@@ -11,7 +11,7 @@
 import { db } from "@/db";
 import { organizations, customers, reminderLogs } from "@/db/schema";
 import { and, eq, isNotNull, gte } from "drizzle-orm";
-import { sendEmail, emailConfigured } from "@/lib/email";
+import { sendEmail, emailConfigured, fromWithName, getOrgOwnerEmail } from "@/lib/email";
 import { ensurePortalToken, portalUrl, loadPortalStatement } from "@/lib/portal";
 
 export type LedgerShareResult = { organizationsProcessed: number; customers: number; sent: number; failed: number; skipped: number };
@@ -43,6 +43,9 @@ export async function runLedgerAutoshare(now = new Date()): Promise<LedgerShareR
 
   for (const org of orgs) {
     result.organizationsProcessed += 1;
+    // So "reply to this email" (below) actually reaches the business —
+    // see src/lib/email.ts.
+    const ownerEmail = await getOrgOwnerEmail(org.id);
     const custs = await db
       .select({ id: customers.id, email: customers.email, businessName: customers.businessName })
       .from(customers)
@@ -94,7 +97,9 @@ export async function runLedgerAutoshare(now = new Date()): Promise<LedgerShareR
           <p style="margin-top: 16px;">Regards,<br/>${esc(org.name)}</p>
         </div>`;
 
-      const sendResult = emailConfigured() ? await sendEmail({ to: c.email, subject, html }) : { ok: false, error: "RESEND_API_KEY is not set." };
+      const sendResult = emailConfigured()
+        ? await sendEmail({ to: c.email, subject, html, from: fromWithName(org.name), replyTo: ownerEmail ?? undefined })
+        : { ok: false, error: "RESEND_API_KEY is not set." };
       if (sendResult.ok) result.sent += 1;
       else result.failed += 1;
 

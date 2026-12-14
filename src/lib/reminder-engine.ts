@@ -21,7 +21,7 @@
 import { db } from "@/db";
 import { organizations, invoices, customers, reminderLogs, payments } from "@/db/schema";
 import { and, eq, inArray, gte } from "drizzle-orm";
-import { sendEmail, emailConfigured } from "@/lib/email";
+import { sendEmail, emailConfigured, fromWithName, getOrgOwnerEmail } from "@/lib/email";
 import {
   sendWhatsAppTemplate,
   whatsappConfigured,
@@ -90,6 +90,10 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
   for (const org of orgs) {
     result.organizationsProcessed += 1;
     const overdueMilestones = parseOverdueDays(org.reminderOverdueDays);
+
+    // So a customer's reply to a reminder reaches the business itself, not
+    // us — see src/lib/email.ts. One lookup per org, not per invoice.
+    const ownerEmail = await getOrgOwnerEmail(org.id);
 
     // Cooling period rule: customers who paid anything in the last N days
     // are left alone this run. One query per org, not per invoice.
@@ -257,7 +261,13 @@ export async function runReminderSweep(): Promise<ReminderRunResult> {
           portalUrl: statementUrl,
         });
         const em = emailConfigured()
-          ? await sendEmail({ to: inv.customerEmail, subject, html })
+          ? await sendEmail({
+              to: inv.customerEmail,
+              subject,
+              html,
+              from: fromWithName(org.name),
+              replyTo: ownerEmail ?? undefined,
+            })
           : { ok: false, error: "RESEND_API_KEY is not set." };
         if (em.ok) sentVia = "EMAIL";
         else lastError = [lastError, em.error].filter(Boolean).join(" | ") || "Unknown error";
