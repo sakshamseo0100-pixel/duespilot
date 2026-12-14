@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { emailConfigured, sendTeamInviteEmail } from "@/lib/email";
 import { SITE_URL } from "@/lib/site";
 import { db } from "@/db";
-import { users, auditLogs } from "@/db/schema";
-import { eq, desc, and, notLike } from "drizzle-orm";
+import { users, auditLogs, customers, invoices } from "@/db/schema";
+import { eq, desc, and, notLike, ne, sql } from "drizzle-orm";
 import { getCurrentUser, requireRole, CAN_MANAGE_TEAM, hashPassword } from "@/lib/auth";
 import { errorResponse, ValidationError, audit } from "@/lib/api-helpers";
 import { randomBytes } from "crypto";
@@ -81,9 +81,72 @@ export async function POST(req: NextRequest) {
       throw new ValidationError("Please fix the highlighted fields.", fields);
     }
 
-    const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    const existing = await db
+      .select({ id: users.id, organizationId: users.organizationId })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1);
+
     if (existing.length > 0) {
-      throw new ValidationError("Please fix the highlighted fields.", { email: "A user with this email already exists." });
+      const ex = existing[0];
+      if (ex.organizationId === user.organizationId) {
+        throw new ValidationError("Please fix the highlighted fields.", {
+          email: "This person is already on your team.",
+        });
+      }
+
+      // The email belongs to someone in a different organisation — most
+      // often a prospect who signed themselves up for a trial and is now
+      // being invited in to see this org's dashboard. Moving them in is
+      // safe only when their current organisation has no real business
+      // data and no other teammates; otherwise this would silently orphan
+      // someone else's real work, so we refuse and say why instead of
+      // guessing.
+      const [[custCount], [invCount], [otherMembers]] = await Promise.all([
+        db.select({ n: sql<number>`count(*)` }).from(customers).where(eq(customers.organizationId, ex.organizationId)),
+        db.select({ n: sql<number>`count(*)` }).from(invoices).where(eq(invoices.organizationId, ex.organizationId)),
+        db
+          .select({ n: sql<number>`count(*)` })
+          .from(users)
+          .where(and(eq(users.organizationId, ex.organizationId), ne(users.id, ex.id))),
+      ]);
+      const safeToMove = Number(custCount.n) === 0 && Number(invCount.n) === 0 && Number(otherMembers.n) === 0;
+
+      if (!safeToMove) {
+        throw new ValidationError("Please fix the highlighted fields.", {
+          email:
+            "This email already has an account with other data in a different organisation, so it can't be added here automatically. Ask them to sign up with a different email, or remove that account first.",
+        });
+      }
+
+      const [moved] = await db
+        .update(users)
+        .set({ organizationId: user.organizationId, role: role as (typeof ROLES)[number], name, updatedAt: new Date() })
+        .where(eq(users.id, ex.id))
+        .returning();
+
+      await audit({
+        organizationId: user.organizationId,
+        userId: user.id,
+        action: "team.move_in",
+        entityType: "User",
+        entityId: moved.id,
+        detail: `Added existing account ${email} in from another (empty, trial) organisation, as ${role}`,
+      });
+
+      return NextResponse.json(
+        {
+          id: moved.id,
+          name: moved.name,
+          email: moved.email,
+          role: moved.role,
+          moved: true,
+          temporaryPassword: null,
+          emailSent: false,
+          emailError: null,
+        },
+        { status: 200 }
+      );
     }
 
     const tempPassword = randomBytes(6).toString("hex");
@@ -133,6 +196,7 @@ export async function POST(req: NextRequest) {
         name: created.name,
         email: created.email,
         role: created.role,
+        moved: false,
         temporaryPassword: tempPassword,
         emailSent,
         emailError,

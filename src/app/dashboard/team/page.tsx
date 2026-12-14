@@ -17,7 +17,13 @@ const ROLE_DESCRIPTIONS: Record<string, string> = {
   READ_ONLY: "View-only access to all data. Cannot create, edit or record anything.",
 };
 
-type InviteResult = { email: string; temporaryPassword: string; emailSent: boolean; emailError: string | null };
+type InviteResult = {
+  email: string;
+  moved: boolean;
+  temporaryPassword: string | null;
+  emailSent: boolean;
+  emailError: string | null;
+};
 
 const CAN_MANAGE = ["OWNER", "ADMIN"];
 
@@ -120,13 +126,19 @@ export default function TeamPage() {
       {lastInvite && (
         <Card className="border-blue-light bg-blue-light/40 p-4 text-sm">
           <p className="font-semibold text-ink">
-            {lastInvite.emailSent ? `Invite email sent to ${lastInvite.email}` : `Account ready for ${lastInvite.email}`}
+            {lastInvite.moved ? `${lastInvite.email} added to your team` : (lastInvite.emailSent ? `Invite email sent to ${lastInvite.email}` : `Account ready for ${lastInvite.email}`)}
           </p>
           <p className="mt-1 text-ink-soft">
-            {lastInvite.emailSent
-              ? "They've been emailed a sign-in link and a temporary password. In case it lands in spam, the same password is: "
-              : `The invite email could not be sent (${lastInvite.emailError ?? "unknown reason"}), so share this temporary password with them directly: `}
-            <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs">{lastInvite.temporaryPassword}</code>
+            {lastInvite.moved ? (
+              "They already had a DuesPilot account (from a trial sign-up elsewhere) — it's been added straight into your team with their existing login, so there's no new password to share."
+            ) : (
+              <>
+                {lastInvite.emailSent
+                  ? "They've been emailed a sign-in link and a temporary password. In case it lands in spam, the same password is: "
+                  : `The invite email could not be sent (${lastInvite.emailError ?? "unknown reason"}), so share this temporary password with them directly: `}
+                <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs">{lastInvite.temporaryPassword}</code>
+              </>
+            )}
           </p>
         </Card>
       )}
