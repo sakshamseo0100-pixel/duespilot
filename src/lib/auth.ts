@@ -9,7 +9,13 @@
 
 import { cookies } from "next/headers";
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
-import bcrypt from "bcryptjs";
+// Native (N-API/Rust) bcrypt instead of bcryptjs's pure-JS implementation.
+// Produces and verifies the exact same $2b$ hash format, so every password
+// already stored by bcryptjs keeps working unchanged — this is a drop-in
+// swap, not a migration. It exists because bcryptjs's pure-JS hashing took
+// ~500ms per login on Vercel's serverless CPUs (measured directly against
+// production); native bcrypt does the same cost-10 work in a few ms.
+import bcrypt from "@node-rs/bcrypt";
 import { db } from "@/db";
 import {
   sessions,
@@ -58,13 +64,16 @@ function verify(signed: string): string | null {
 }
 
 export async function hashPassword(plain: string): Promise<string> {
-  return bcrypt.hash(plain, 10);
+  return bcrypt.hash(plain, { cost: 10 });
 }
 
 export async function verifyPassword(
   plain: string,
   hash: string
 ): Promise<boolean> {
+  // Verifies hashes from either library — bcrypt is bcrypt, the $2b$ format
+  // doesn't care which implementation created it. Every password already
+  // stored by the old bcryptjs-based hashPassword keeps working unchanged.
   return bcrypt.compare(plain, hash);
 }
 
