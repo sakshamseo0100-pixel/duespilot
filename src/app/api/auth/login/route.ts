@@ -66,8 +66,14 @@ export async function POST(req: NextRequest) {
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return genericError;
 
-  await createSession(user.id);
-  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+  // Independent writes (new session row, last-login timestamp) — run them
+  // concurrently instead of back-to-back. Each round trip to the database
+  // costs real network latency on its own, and neither write depends on
+  // the other's result, so there is nothing to gain from serializing them.
+  await Promise.all([
+    createSession(user.id),
+    db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id)),
+  ]);
 
   return NextResponse.json({
     id: user.id,
